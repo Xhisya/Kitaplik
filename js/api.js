@@ -16,7 +16,7 @@ window.KT = window.KT || {};
   'use strict';
 
   var ANAHTAR_TABAN = 'kitaplik.api';
-  var VARSAYILAN = 'http://localhost:8790';
+  var VARSAYILAN = 'https://kitaplik.onrender.com';
   var ZAMAN_ASIMI = 20000;
 
   var oturumBittiDinleyici = [];
