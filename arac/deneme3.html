@@ -1,0 +1,144 @@
+<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<title>Kitaplık · PDF inceleme denemeleri</title>
+<!-- pdfyukle.js yollarını document.baseURI'den kurar; kök buraya taşınıyor -->
+<base href="../">
+<style>
+ body{font:13px ui-monospace,Consolas,monospace;background:#14162a;color:#EEEBDA;padding:18px;margin:0}
+ .ok{color:#8fd18a}.hata{color:#ff9b7a}.bilgi{color:#9aa0c8}
+ pre{white-space:pre-wrap;margin:1px 0}
+</style>
+</head>
+<body>
+<h1 id="ust" style="font-size:16px;margin:0 0 12px">Hazırlanıyor…</h1>
+<div id="cikti"></div>
+
+<script src="../js/ui.js"></script>
+<script src="../js/ayarlar.js"></script>
+<script src="../js/metin.js"></script>
+<script src="../js/pdfyukle.js"></script>
+<script src="../js/inceleme.js"></script>
+<script>
+/* PDF inceleme kararlarını gerçek dosyalarla sınar.
+   Depoya, IndexedDB'ye ve localStorage'a hiç dokunmaz. */
+const cikti = document.getElementById('cikti');
+let gecen = 0, kalan = 0;
+function yaz(sinif, metin){ const p=document.createElement('pre'); p.className=sinif; p.textContent=metin; cikti.appendChild(p); }
+function dogru(kosul, ad, ek){ if(kosul){gecen++; yaz('ok','OK  '+ad);} else {kalan++; yaz('hata','X   '+ad+(ek?'  → '+ek:''));} }
+
+/* --- elle PDF kurucu: tablo/görsel senaryolarını üretmek için --- */
+function pdfKur(icerik, ekNesne) {
+  const nesneler = [
+    '<</Type/Catalog/Pages 2 0 R>>',
+    '<</Type/Pages/Kids[3 0 R]/Count 1>>',
+    '<</Type/Page/Parent 2 0 R/MediaBox[0 0 300 300]/Contents 4 0 R/Resources<</Font<</F1 5 0 R>>' +
+      (ekNesne ? '/XObject<</Im1 6 0 R>>' : '') + '>>>>',
+    '<</Length ' + icerik.length + '>>\nstream\n' + icerik + '\nendstream',
+    '<</Type/Font/Subtype/Type1/BaseFont/Helvetica>>'
+  ];
+  if (ekNesne) nesneler.push(ekNesne);
+
+  let s = '%PDF-1.4\n'; const yer = [];
+  nesneler.forEach((n, i) => { yer.push(s.length); s += (i + 1) + ' 0 obj\n' + n + '\nendobj\n'; });
+  const xref = s.length;
+  s += 'xref\n0 ' + (nesneler.length + 1) + '\n0000000000 65535 f \n';
+  yer.forEach(y => s += String(y).padStart(10, '0') + ' 00000 n \n');
+  s += 'trailer\n<</Size ' + (nesneler.length + 1) + '/Root 1 0 R>>\nstartxref\n' + xref + '\n%%EOF';
+  return new Uint8Array([...s].map(c => c.charCodeAt(0)));
+}
+
+/* 1x1 gri PNG'yi tam sayfaya seren bir görsel nesnesi */
+const gorselNesne = '<</Type/XObject/Subtype/Image/Width 1/Height 1/ColorSpace/DeviceGray' +
+  '/BitsPerComponent 8/Filter/ASCIIHexDecode/Length 3>>\nstream\n80>\nendstream';
+
+const senaryolar = {
+  duzMetin: (() => {
+    let c = '';
+    for (let i = 0; i < 18; i++) {
+      c += 'BT /F1 10 Tf 24 ' + (270 - i * 14) + ' Td (Bu bir duz metin satiridir, roman gibi akar.) Tj ET\n';
+    }
+    return pdfKur(c);
+  })(),
+  tablolu: (() => {
+    let c = 'BT /F1 11 Tf 20 280 Td (Tablo ornegi) Tj ET\n0.6 w\n';
+    for (let i = 0; i < 9; i++) c += '20 ' + (30 + i * 26) + ' 260 26 re S\n';
+    for (let i = 0; i < 5; i++) c += (20 + i * 52) + ' 30 m ' + (20 + i * 52) + ' 264 l S\n';
+    for (let r = 0; r < 8; r++) {
+      c += 'BT /F1 8 Tf ' + 26 + ' ' + (40 + r * 26) + ' Td (Ad) Tj 52 0 Td (1998) Tj 52 0 Td (240) Tj 52 0 Td (A) Tj ET\n';
+    }
+    return pdfKur(c);
+  })(),
+  gorselli: (() => {
+    /* Resimli bir kitap sayfası: üstte büyük görsel, altında gerçek metin.
+       Metin olduğu için "taranmış" değil, "resim" gerekçesiyle elenmeli. */
+    let c = 'q 300 0 0 190 0 100 cm /Im1 Do Q\n';
+    for (let i = 0; i < 6; i++) {
+      c += 'BT /F1 9 Tf 24 ' + (86 - i * 14) + ' Td (Sekil 1 altindaki aciklama satiri burada akar.) Tj ET\n';
+    }
+    return pdfKur(c, gorselNesne);
+  })(),
+  taranmis: pdfKur('q 300 0 0 300 0 0 cm /Im1 Do Q\n', gorselNesne)
+};
+
+async function incele(bayt) {
+  const belge = await KT.pdf.ac(bayt.buffer);
+  const sonuc = await KT.inceleme.incele(belge);
+  return sonuc;
+}
+
+(async function () {
+  try {
+    for (const [ad, bayt] of Object.entries(senaryolar)) {
+      const s = await incele(bayt);
+      yaz('bilgi', '--- ' + ad + ' → yol: ' + s.yol + ' · sebep: ' + s.sebep +
+        ' · ' + JSON.stringify(s.sayfalar[0]));
+      senaryolar[ad + '_sonuc'] = s;
+    }
+
+    dogru(senaryolar.duzMetin_sonuc.yol === 'metin', 'Düz metin PDF → metne çevriliyor',
+      senaryolar.duzMetin_sonuc.sebep);
+    dogru(senaryolar.tablolu_sonuc.yol === 'gorsel', 'Tablolu PDF → sayfa görüntüsü',
+      senaryolar.tablolu_sonuc.sebep);
+    dogru(senaryolar.tablolu_sonuc.sebep === 'tablo', 'Tablo gerekçesi doğru bildiriliyor',
+      senaryolar.tablolu_sonuc.sebep);
+    dogru(senaryolar.gorselli_sonuc.yol === 'gorsel', 'Büyük görselli PDF → sayfa görüntüsü',
+      senaryolar.gorselli_sonuc.sebep);
+    dogru(senaryolar.gorselli_sonuc.sebep === 'resim', 'Görsel gerekçesi doğru bildiriliyor',
+      senaryolar.gorselli_sonuc.sebep);
+    dogru(senaryolar.taranmis_sonuc.yol === 'gorsel', 'Taranmış (metinsiz) PDF → sayfa görüntüsü',
+      senaryolar.taranmis_sonuc.sebep);
+    dogru(senaryolar.taranmis_sonuc.sebep === 'taranmis', 'Taranmış gerekçesi doğru',
+      senaryolar.taranmis_sonuc.sebep);
+
+    /* --- gerçek örnek kitaplar --- */
+    for (const ad of ['roman-buyuk-boy.pdf', 'roman-kucuk-boy.pdf', 'ornek-kitap.pdf']) {
+      const veri = await (await fetch('../ornek/' + ad)).arrayBuffer();
+      const belge = await KT.pdf.ac(veri);
+      let adim = 0;
+      const s = await KT.inceleme.incele(belge, () => adim++);
+      yaz('bilgi', '--- ' + ad + ' (' + belge.numPages + ' sayfa) → ' + s.yol +
+        ' · ' + s.sebep + ' · örnek: ' + s.ozet.ornek + ' · düzOran: ' + s.ozet.duzOran.toFixed(2));
+      dogru(s.yol === 'metin', ad + ' düz metin olarak tanındı', s.sebep);
+      dogru(adim === s.ozet.ornek, ad + ' için ilerleme bildirimi geldi', adim + '/' + s.ozet.ornek);
+    }
+
+    /* --- örneklem --- */
+    dogru(KT.inceleme.ornekSayfalar(10).length === 10, 'Kısa kitapta bütün sayfalar inceleniyor');
+    const uzun = KT.inceleme.ornekSayfalar(900);
+    dogru(uzun.length <= 28 && uzun[0] >= 1 && uzun[uzun.length-1] <= 900,
+      '900 sayfalık kitapta örneklem 28 sayfayla sınırlı', uzun.length + ' → ' + uzun.slice(0,4));
+  } catch (h) {
+    kalan++;
+    yaz('hata', 'ÇÖKME: ' + (h && h.stack || h));
+  }
+  const ust = document.getElementById('ust');
+  ust.textContent = kalan ? (kalan + ' başarısız / ' + (gecen + kalan) + ' denetim')
+                          : ('Hepsi geçti · ' + gecen + ' denetim');
+  ust.className = kalan ? 'hata' : 'ok';
+  window.__sonuc = { gecen, kalan };
+})();
+</script>
+</body>
+</html>

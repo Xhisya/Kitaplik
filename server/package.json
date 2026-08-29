@@ -1,0 +1,20 @@
+{
+  "name": "kitaplik-sunucu",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Kitaplık için kimlik doğrulama ve kitap eşitleme sunucusu",
+  "type": "commonjs",
+  "engines": { "node": ">=18.17" },
+  "scripts": {
+    "start": "node src/index.js",
+    "dev": "node --watch src/index.js",
+    "migrate": "node src/db/migrate.js"
+  },
+  "dependencies": {
+    "cookie-parser": "^1.4.6",
+    "dotenv": "^16.4.5",
+    "express": "^4.19.2",
+    "multer": "^1.4.5-lts.1",
+    "pg": "^8.11.5"
+  }
+}

@@ -1,0 +1,309 @@
+/* ============================================================
+   Kitaplık · temel katman
+   Palet: Midnight Indigo #282B4A + Vanilla Cream #EEEBDA
+   ============================================================ */
+
+:root {
+  /* --- tema çekirdeği ---
+     Saydamlıkla kullanılan renkler üçlü olarak tutulur ki tema değiştiğinde
+     tek yerden dönsün: rgba(var(--krem-rgb), .12) gibi.
+       krem   = ön plan (yazı/çizgi)      derin = içe çökmüş yüzey
+       pirinc = vurgu                     orta  = ışık/parlaklık katmanı
+       golge  = gölge                     ustbar= üst çubuk zemini            */
+  --krem-rgb:    238, 235, 218;
+  --derin-rgb:   20, 22, 42;
+  --pirinc-rgb:  198, 161, 91;
+  --orta-rgb:    71, 76, 130;
+  --golge-rgb:   8, 9, 20;
+  --ustbar-rgb:  24, 26, 46;
+  --kiremit-rgb: 180, 101, 74;
+
+  /* --- renkler --- */
+  --lacivert-950: #14162A;
+  --lacivert-900: #1B1D33;
+  --lacivert-850: #21243D;
+  --lacivert:     #282B4A;   /* ana */
+  --lacivert-600: #363A61;
+  --lacivert-500: #474C82;
+  --lacivert-400: #6A6FA6;
+
+  --krem:        #EEEBDA;
+  --krem-sicak:  #F6F3E7;
+  --krem-sonuk:  #DCD8C2;
+  --krem-golge:  #C3BEA4;
+
+  --pirinc:      #C6A15B;
+  --pirinc-acik: #E3C68E;
+  --kiremit:     #B4654A;
+
+  --metin:       var(--krem);
+  --metin-soluk: rgba(var(--krem-rgb), .62);
+  --metin-silik: rgba(var(--krem-rgb), .38);
+  --cizgi:       rgba(var(--krem-rgb), .14);
+  --cizgi-koyu:  rgba(var(--derin-rgb), .35);
+
+  /* --- yüzeyler --- */
+  --yuzey:       #2E3254;
+  --yuzey-2:     #343961;
+  --cam:         rgba(var(--krem-rgb), .05);
+
+  /* --- ölçü --- */
+  --r-s: 8px;
+  --r-m: 14px;
+  --r-l: 22px;
+  --r-xl: 32px;
+
+  --golge-yumusak: 0 18px 40px -18px rgba(var(--golge-rgb), .75);
+  --golge-derin:   0 40px 90px -30px rgba(var(--golge-rgb), .9);
+
+  /* --- hareket --- */
+  --hiz-hizli: .18s;
+  --hiz: .38s;
+  --hiz-yavas: .72s;
+  --yay: cubic-bezier(.22, 1, .36, 1);
+  --yay-geri: cubic-bezier(.34, 1.56, .64, 1);
+
+  --ustbar-h: 74px;
+}
+
+* { box-sizing: border-box; }
+*::selection { background: var(--pirinc); color: var(--lacivert-950); }
+
+html, body { height: 100%; }
+
+html {
+  background: var(--lacivert-900);
+  color-scheme: dark;
+}
+
+body {
+  margin: 0;
+  font-family: 'Jost', system-ui, 'Segoe UI', sans-serif;
+  font-weight: 300;
+  font-size: 16px;
+  line-height: 1.6;
+  color: var(--metin);
+  background: var(--lacivert);
+  overflow: hidden;              /* ekranlar kendi içinde kayar */
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+
+h1, h2, h3, h4 {
+  font-family: 'Fraunces', 'Georgia', serif;
+  font-weight: 700;
+  line-height: 1.08;
+  letter-spacing: -.015em;
+  margin: 0;
+}
+
+button, input, textarea, select { font: inherit; color: inherit; }
+button { cursor: pointer; border: 0; background: none; padding: 0; }
+a { color: inherit; text-decoration: none; }
+img { max-width: 100%; display: block; }
+
+::-webkit-scrollbar { width: 10px; height: 10px; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb {
+  background: rgba(var(--krem-rgb), .16);
+  border-radius: 99px;
+  border: 3px solid transparent;
+  background-clip: content-box;
+}
+::-webkit-scrollbar-thumb:hover { background: rgba(var(--krem-rgb), .3); background-clip: content-box; }
+
+/* ============================================================
+   Zemin — derinlik katmanları
+   ============================================================ */
+.zemin {
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  overflow: hidden;
+}
+.zemin__isik {
+  position: absolute;
+  inset: -20%;
+  background:
+    radial-gradient(52% 44% at 18% 12%, rgba(var(--orta-rgb), .55), transparent 70%),
+    radial-gradient(46% 40% at 84% 8%, rgba(var(--pirinc-rgb), .13), transparent 68%),
+    radial-gradient(60% 55% at 50% 108%, rgba(var(--derin-rgb), .85), transparent 72%);
+  animation: isikGez 26s ease-in-out infinite alternate;
+  will-change: transform;
+}
+@keyframes isikGez {
+  0%   { transform: translate3d(0, 0, 0) scale(1); }
+  100% { transform: translate3d(-2.5%, 2%, 0) scale(1.07); }
+}
+/* mix-blend-mode kaldırıldı: tam ekran bir karışım katmanı, kaydırmada her
+   karede arka planın geri okunmasını gerektiriyordu. */
+.zemin__doku {
+  position: absolute;
+  inset: 0;
+  opacity: .16;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='260' height='260'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='.32'/%3E%3C/svg%3E");
+}
+.zemin__vinyet {
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(120% 100% at 50% 40%, transparent 45%, rgba(var(--golge-rgb), .62) 100%);
+}
+
+/* ============================================================
+   Üst bar
+   ============================================================ */
+.ustbar {
+  position: fixed;
+  top: 0; left: 0; right: 0;
+  height: var(--ustbar-h);
+  z-index: 60;
+  display: flex;
+  align-items: center;
+  gap: 26px;
+  padding: 0 clamp(18px, 3.4vw, 46px);
+  /* backdrop-filter kaldırıldı: sabit üst çubuğun altındaki alan her kaydırma
+     karesinde yeniden bulanıklaştırılıyordu; tıkız bir geçiş aynı işi görüyor. */
+  background: linear-gradient(to bottom,
+    rgba(var(--ustbar-rgb), .97) 0%,
+    rgba(var(--ustbar-rgb), .93) 55%,
+    rgba(var(--ustbar-rgb), .72) 82%,
+    rgba(var(--ustbar-rgb), 0) 100%);
+  transition: transform var(--hiz) var(--yay), opacity var(--hiz);
+}
+html[data-ekran="okuma"] .ustbar,
+html[data-ekran="yazma"] .ustbar { transform: translateY(-100%); opacity: 0; pointer-events: none; }
+
+.marka {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex: 0 0 auto;
+}
+.marka__im {
+  width: 34px; height: 34px;
+  color: var(--pirinc);
+  transition: transform var(--hiz-yavas) var(--yay-geri);
+}
+.marka:hover .marka__im { transform: rotate(-8deg) scale(1.08); }
+.marka__ad {
+  font-family: 'Fraunces', serif;
+  font-weight: 800;
+  font-size: 25px;
+  letter-spacing: -.02em;
+}
+.marka__ad em {
+  font-style: normal;
+  color: var(--pirinc);
+}
+
+.ustbar__ara {
+  margin-left: auto;
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+.ustbar__ara svg {
+  position: absolute;
+  left: 14px;
+  width: 17px; height: 17px;
+  color: var(--metin-silik);
+  pointer-events: none;
+}
+.ustbar__ara input {
+  width: 210px;
+  padding: 10px 16px 10px 40px;
+  border-radius: 99px;
+  border: 1px solid var(--cizgi);
+  background: rgba(var(--krem-rgb), .04);
+  color: var(--metin);
+  outline: none;
+  transition: width var(--hiz) var(--yay), border-color var(--hiz), background var(--hiz);
+}
+.ustbar__ara input::placeholder { color: var(--metin-silik); }
+.ustbar__ara input:focus {
+  width: 280px;
+  border-color: rgba(var(--pirinc-rgb), .5);
+  background: rgba(var(--krem-rgb), .07);
+}
+
+/* ============================================================
+   Sahne & ekranlar
+   ============================================================ */
+#sahne {
+  position: relative;
+  z-index: 10;
+  height: 100%;
+}
+.ekran {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  visibility: hidden;
+  transform: translateY(18px) scale(.985);
+  transition:
+    opacity var(--hiz) ease,
+    transform var(--hiz-yavas) var(--yay),
+    visibility 0s linear var(--hiz-yavas);
+  overflow: hidden auto;
+}
+.ekran.aktif {
+  opacity: 1;
+  visibility: visible;
+  transform: none;
+  transition-delay: 0s, 0s, 0s;
+}
+
+/* yazı yardımcıları */
+.baslik-buyuk {
+  font-size: clamp(38px, 5.4vw, 74px);
+  font-weight: 800;
+  letter-spacing: -.03em;
+}
+.uststart {
+  font-size: 12px;
+  letter-spacing: .3em;
+  text-transform: uppercase;
+  color: var(--pirinc);
+  font-weight: 400;
+}
+.sr {
+  position: absolute; width: 1px; height: 1px;
+  padding: 0; margin: -1px; overflow: hidden;
+  clip: rect(0 0 0 0); white-space: nowrap; border: 0;
+}
+
+/* ============================================================
+   Dar ekran
+   ============================================================ */
+@media (max-width: 760px) {
+  :root { --ustbar-h: 62px; }
+  .ustbar { gap: 10px; padding: 0 14px; }
+  .marka__ad { display: none; }
+  .marka__im { width: 30px; height: 30px; }
+  .ustbar__ara input { width: 100%; min-width: 0; }
+  .ustbar__ara { flex: 1 1 auto; min-width: 0; }
+  .ustbar__ara input:focus { width: 100%; }
+  .ustbar__etiket { display: none; }
+  #btnYeni { padding: 11px 15px; }
+  #btnYeni svg { width: 20px; height: 20px; }
+  .okuma__bar, .yazma__bar { padding: 10px 12px; gap: 8px; }
+  .okuma__ad { font-size: 15px; }
+  .yazma__durum { min-width: 0; font-size: 0; gap: 0; }
+  .yazma__durum::before { width: 9px; height: 9px; }
+  .okuma__alt { gap: 12px; padding: 10px 12px 16px; }
+  .yazma__sayfalar { max-width: 62vw; }
+  .yazma__sayac { min-width: 0; width: 100%; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: .001ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: .001ms !important;
+  }
+}
+html[data-motion="off"] *, html[data-motion="off"] *::before, html[data-motion="off"] *::after {
+  animation: none !important;
+  transition: none !important;
+}

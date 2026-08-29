@@ -1,0 +1,514 @@
+<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<title>Kitaplık · Google hesabı bağlama denemeleri</title>
+<base href="../">
+<link rel="stylesheet" href="assets/fonts/fonts.css">
+<link rel="stylesheet" href="css/base.css">
+<link rel="stylesheet" href="css/ui.css">
+<link rel="stylesheet" href="css/book3d.css">
+<link rel="stylesheet" href="css/shelf.css">
+<link rel="stylesheet" href="css/reader.css">
+<link rel="stylesheet" href="css/writer.css">
+<link rel="stylesheet" href="css/tema.css">
+<style>
+ #rapor{position:fixed;inset:0 0 auto auto;width:540px;max-height:100vh;overflow:auto;
+        background:#0f1122;color:#EEEBDA;font:12px ui-monospace,Consolas,monospace;
+        padding:14px;z-index:9999;pointer-events:none}
+ .ok{color:#8fd18a}.hata{color:#ff9b7a}.bilgi{color:#9aa0c8}
+ pre{white-space:pre-wrap;margin:1px 0}
+</style>
+</head>
+<body>
+<div id="rapor"><h1 id="ust" style="font-size:15px;margin:0 0 10px">Hazırlanıyor…</h1><div id="cikti"></div></div>
+<div id="sahne"></div>
+
+<script>
+/* ============================================================
+   Google hesabı bağlama · iki bölümlü deneme
+
+   A) SUNUCU MANTIĞI — server/src/services/kullanicilar.js dosyasının
+      GERÇEK kodu, bellekteki sahte bir veritabanının üstünde çalıştırılır.
+      Böylece Durum A/B/C ve "son kimlik" koruması taklit edilmiş bir
+      kopya değil, sunucuya giden asıl kod üzerinde sınanır.
+
+   B) UÇ + ARAYÜZ — backend'in sözleşmesini taklit eden sahte HTTP katmanı
+      üzerinde uygulamanın gerçek js dosyaları koşturulur.
+
+   Kullanıcının gerçek kitaplığına dokunulmaz: indexedDB.open ayrı bir
+   veritabanına yönlendirilir, localStorage sonunda geri alınır.
+   ============================================================ */
+
+const gercekAc = indexedDB.open.bind(indexedDB);
+indexedDB.open = (ad, s) => gercekAc(ad === 'kitaplik' ? 'kitaplik_deneme4' : ad, s);
+
+const cikti = document.getElementById('cikti');
+const oncekiDepo = {};
+let gecen = 0, kalan = 0;
+const bekle = ms => new Promise(c => setTimeout(c, ms));
+
+function yazSatir(sinif, metin) {
+  const p = document.createElement('pre');
+  p.className = sinif; p.textContent = metin; cikti.appendChild(p);
+}
+function dogru(kosul, ad, ek) {
+  if (kosul) { gecen++; yazSatir('ok', 'OK  ' + ad); }
+  else { kalan++; yazSatir('hata', 'X   ' + ad + (ek ? '  → ' + ek : '')); }
+}
+async function kosulBekle(f, ms) {
+  const bitis = Date.now() + (ms || 6000);
+  while (Date.now() < bitis) { try { if (await f()) return true; } catch (h) {} await bekle(100); }
+  return false;
+}
+
+/* ============================================================
+   A) Bellekteki sahte veritabanı + gerçek servis kodu
+   ============================================================ */
+const VT = { users: [], identities: [] };
+let sayac = 0;
+const yeniId = on => on + '-' + (++sayac);
+
+/* Servisin kullandığı sorguları tanıyıp bellekteki tablolara uygular. */
+async function sahteSorgu(metin, degerler) {
+  const d = degerler || [];
+  const t = metin.replace(/\s+/g, ' ').trim();
+
+  if (/^SELECT user_id FROM identities WHERE provider = \$1 AND provider_user_id = \$2/.test(t)) {
+    const k = VT.identities.find(x => x.provider === d[0] && x.provider_user_id === d[1]);
+    return { rows: k ? [{ user_id: k.user_id }] : [], rowCount: k ? 1 : 0 };
+  }
+  if (/^UPDATE identities SET email = COALESCE\(\$3, email\), email_verified = \$4/.test(t)) {
+    const k = VT.identities.find(x => x.provider === d[0] && x.provider_user_id === d[1]);
+    if (k) { k.email = d[2] || k.email; k.email_verified = d[3]; }
+    return { rows: [], rowCount: k ? 1 : 0 };
+  }
+  if (/^INSERT INTO identities/.test(t)) {
+    VT.identities.push({
+      id: yeniId('i'), user_id: d[0], provider: d[1], provider_user_id: d[2],
+      email: d[3], email_verified: d[4] === true,
+      linked_at: new Date(), created_at: new Date()
+    });
+    return { rows: [], rowCount: 1 };
+  }
+  if (/^UPDATE users SET email = COALESCE/.test(t)) {
+    const u = VT.users.find(x => x.id === d[0]);
+    if (u) {
+      u.email = u.email || d[1];
+      u.name = u.name || d[2];
+      u.picture_url = u.picture_url || d[3];
+    }
+    return { rows: [], rowCount: u ? 1 : 0 };
+  }
+  if (/^SELECT provider, provider_user_id FROM identities WHERE user_id = \$1/.test(t)) {
+    const liste = VT.identities.filter(x => x.user_id === d[0]);
+    return { rows: liste.map(x => ({ provider: x.provider, provider_user_id: x.provider_user_id })), rowCount: liste.length };
+  }
+  if (/^DELETE FROM identities WHERE user_id = \$1/.test(t)) {
+    const once = VT.identities.length;
+    VT.identities = VT.identities.filter(
+      x => !(x.user_id === d[0] && x.provider === d[1] && x.provider_user_id === d[2])
+    );
+    return { rows: [], rowCount: once - VT.identities.length };
+  }
+  if (/^SELECT provider, provider_user_id, email, email_verified, linked_at, created_at FROM identities/.test(t)) {
+    const liste = VT.identities.filter(x => x.user_id === d[0]);
+    return { rows: liste.map(x => ({ ...x })), rowCount: liste.length };
+  }
+  if (/^SELECT \* FROM users WHERE id = \$1/.test(t)) {
+    const u = VT.users.find(x => x.id === d[0]);
+    return { rows: u ? [{ ...u }] : [], rowCount: u ? 1 : 0 };
+  }
+  throw new Error('Sahte veritabanı bu sorguyu tanımıyor: ' + t.slice(0, 90));
+}
+
+/* CommonJS modülünü tarayıcıda çalıştırır; require'ları sahtelerle karşılar. */
+async function servisiYukle() {
+  const kaynak = await (await fetch('server/src/services/kullanicilar.js', { cache: 'no-store' })).text();
+  const sahteRequire = (yol) => {
+    if (yol === '../db/pool') {
+      return {
+        sorgu: sahteSorgu,
+        /* Gerçek islem() bir istemci verip BEGIN/COMMIT yapıyor; burada
+           işlem sınırı taklit edilmiyor, sorgular doğrudan uygulanıyor. */
+        islem: (isf) => isf({ query: sahteSorgu })
+      };
+    }
+    throw new Error('Beklenmeyen require: ' + yol);
+  };
+  const modul = { exports: {} };
+  new Function('exports', 'require', 'module', '__filename', '__dirname', kaynak)(
+    modul.exports, sahteRequire, modul, 'kullanicilar.js', '.'
+  );
+  return modul.exports;
+}
+</script>
+<script>
+/* ============================================================
+   B) Sahte HTTP katmanı — backend sözleşmesini taklit eder
+   ============================================================ */
+const S = {
+  acik: true,
+  oturum: null,               /* {kullaniciId, csrf} */
+  googleHesaplari: {},        /* sub → {eposta, dogrulandi} */
+  gunluk: []
+};
+
+function csrfYaz(v) { document.cookie = 'kitaplik_csrf=' + v + '; path=/'; }
+function csrfSil() { document.cookie = 'kitaplik_csrf=; path=/; max-age=0'; }
+function yanit(veri, durum) {
+  return Promise.resolve(new Response(JSON.stringify(veri), {
+    status: durum || 200, headers: { 'content-type': 'application/json' }
+  }));
+}
+function hataYanit(durum, kod, mesaj) { return yanit({ hata: { kod, mesaj } }, durum); }
+
+/* Sunucudaki kullanıcı dostu mesajların aynısı (middleware/hatalar.js). */
+const MESAJ = {
+  baglanamadi: 'Google hesabı bağlanamadı. Lütfen tekrar deneyin.',
+  baska_hesap: 'Bu Google hesabı başka bir Kitaplık hesabına bağlı.',
+  son_kimlik: 'Bu, hesabına giriş yapabildiğin tek yöntem. Kaldırırsan hesabına bir daha giremezsin; önce başka bir Google hesabı bağla.',
+  yetkisiz: 'Bu işlem için giriş yapman gerekiyor.'
+};
+
+/* "sahte:<sub>:<eposta>" biçimindeki jetonu çözer. Gerçek sunucu bunun
+   yerine Google'ın imzasını doğruluyor; burada taklit edilen SONUÇ. */
+function jetonuCoz(jeton) {
+  const p = String(jeton || '').split(':');
+  if (p[0] !== 'sahte' || !p[1]) return null;
+  return { sub: p[1], email: p[2] || (p[1] + '@ornek.com'), emailVerified: true, name: p[1], picture: null };
+}
+
+let servis = null;   /* gerçek kullanicilar.js */
+
+const gercekFetch = window.fetch.bind(window);
+window.fetch = function (girdi, ayar) {
+  ayar = ayar || {};
+  const url = new URL(typeof girdi === 'string' ? girdi : girdi.url, location.href);
+  if (url.pathname.indexOf('/api/') !== 0) return gercekFetch(girdi, ayar);
+
+  const yontem = (ayar.method || 'GET').toUpperCase();
+  const baslik = {};
+  Object.keys(ayar.headers || {}).forEach(a => { baslik[a.toLowerCase()] = ayar.headers[a]; });
+  S.gunluk.push(yontem + ' ' + url.pathname);
+
+  if (!S.acik) return Promise.reject(new TypeError('Failed to fetch'));
+  if (yontem !== 'GET' && S.oturum && baslik['x-csrf-token'] !== S.oturum.csrf) {
+    return hataYanit(403, 'csrf', 'CSRF jetonu eşleşmedi');
+  }
+  return yonlendir(url.pathname, yontem, ayar.body);
+};
+
+async function yonlendir(yol, yontem, govde) {
+  const g = govde ? JSON.parse(govde) : {};
+
+  if (yol === '/api/yapilandirma') {
+    return yanit({ googleIstemciKimligi: 'deneme.apps.googleusercontent.com', oturumGun: 30, enFazlaDosyaMb: 64 });
+  }
+  if (yol === '/api/saglik') return yanit({ tamam: true, veritabani: true, zaman: Date.now() });
+
+  /* --- giriş (mevcut akış, DEĞİŞMEDİ) --- */
+  if (yol === '/api/auth/google' && yontem === 'POST') {
+    const k = jetonuCoz(g.credential);
+    if (!k) return hataYanit(401, 'gecersiz_jeton', 'Google girişi doğrulanamadı.');
+    let uid = await servis.kimlikSahibi('google', k.sub);
+    if (!uid) {
+      uid = yeniId('u');
+      VT.users.push({ id: uid, email: k.email, name: k.name, picture_url: null, created_at: new Date() });
+      VT.identities.push({
+        id: yeniId('i'), user_id: uid, provider: 'google', provider_user_id: k.sub,
+        email: k.email, email_verified: true, linked_at: new Date(), created_at: new Date()
+      });
+    }
+    S.oturum = { kullaniciId: uid, csrf: yeniId('csrf') };
+    csrfYaz(S.oturum.csrf);
+    const u = VT.users.find(x => x.id === uid);
+    return yanit({ kullanici: { id: u.id, eposta: u.email, ad: u.name, resim: null }, yeniMi: false });
+  }
+  if (yol === '/api/auth/cikis' && yontem === 'POST') {
+    S.oturum = null; csrfSil();
+    return yanit({ tamam: true });
+  }
+
+  /* --- buradan sonrası oturum ister --- */
+  if (!S.oturum) return hataYanit(401, 'yetkisiz', MESAJ.yetkisiz);
+  const uid = S.oturum.kullaniciId;
+
+  if (yol === '/api/me') {
+    const u = VT.users.find(x => x.id === uid);
+    return yanit({ kullanici: { id: u.id, eposta: u.email, ad: u.name, resim: null } });
+  }
+
+  /* --- bağlama uçları: kullanıcı kimliği YALNIZ oturumdan --- */
+  if (yol === '/api/auth/google/link' && yontem === 'POST') {
+    const k = jetonuCoz(g.credential);
+    if (!k) return hataYanit(400, 'baglanamadi', MESAJ.baglanamadi);
+    try {
+      const s = await servis.kimlikBagla(uid, k, 'google');
+      return yanit({
+        tamam: true, zatenBagli: s.durum === 'zaten',
+        google: { eposta: k.email, epostaDogrulandi: true },
+        baglantilar: await servis.kimlikler(uid)
+      });
+    } catch (h) {
+      return hataYanit(h.durum || 500, h.kod || 'sunucu_hatasi', MESAJ[h.kod] || 'Sunucu hatası');
+    }
+  }
+  if (yol === '/api/auth/google/status' && yontem === 'GET') {
+    const hepsi = await servis.kimlikler(uid);
+    const google = hepsi.filter(x => x.saglayici === 'google');
+    return yanit({
+      linked: google.length > 0,
+      email: google.length ? google[0].eposta : undefined,
+      cozulebilir: hepsi.length > 1,
+      baglantilar: google
+    });
+  }
+  if (yol === '/api/auth/google/unlink' && yontem === 'POST') {
+    try {
+      await servis.kimlikCoz(uid, g.sub || null, 'google');
+      return yanit({ tamam: true, baglantilar: await servis.kimlikler(uid) });
+    } catch (h) {
+      return hataYanit(h.durum || 500, h.kod || 'sunucu_hatasi', MESAJ[h.kod] || 'Sunucu hatası');
+    }
+  }
+
+  if (yol === '/api/books' && yontem === 'GET') return yanit({ kitaplar: [], sunucuZamani: Date.now() });
+  if (yol === '/api/senk/durum') return yanit({ silinenler: [], sunucuZamani: Date.now() });
+  return hataYanit(404, 'bulunamadi', 'Böyle bir adres yok.');
+}
+</script>
+<script>
+/* ---------- sahte Google Identity Services ---------- */
+let gisGeriCagri = null;
+window.google = {
+  accounts: {
+    id: {
+      initialize: a => { gisGeriCagri = a.callback; },
+      renderButton: (yuva) => { yuva.innerHTML = '<div class="sahte-gis">Google ile devam et</div>'; },
+      prompt: () => {},
+      disableAutoSelect: () => {}
+    }
+  }
+};
+function googleSec(sub, eposta) {
+  return gisGeriCagri({ credential: ['sahte', sub, eposta].filter(Boolean).join(':') });
+}
+
+/* ---------- uygulamayı kur ---------- */
+async function uygulamayiYukle() {
+  const html = await (await fetch('index.html', { cache: 'no-store' })).text();
+  const belge = new DOMParser().parseFromString(html, 'text/html');
+  belge.querySelectorAll('script').forEach(s => s.remove());
+  document.getElementById('sahne').innerHTML = belge.body.innerHTML;
+
+  ['kitaplik.ayar', 'kitaplik.hesap', 'kitaplik.bekleyen', 'kitaplik.sozluk']
+    .forEach(a => { oncekiDepo[a] = localStorage.getItem(a); });
+  localStorage.setItem('kitaplik.ayar', JSON.stringify({ hareket: false }));
+  localStorage.removeItem('kitaplik.hesap');
+
+  const sira = ['ui.js','ayarlar.js','store.js','api.js','senk.js','metin.js','gorsel.js',
+    'sayfagorsel.js','yazibicim.js','pdfyaz.js','ogren.js','hesap.js','pdfyukle.js',
+    'inceleme.js','book3d.js','shelf.js','ekle.js','reader.js','writer.js','app.js'];
+  for (const ad of sira) {
+    await new Promise((coz, red) => {
+      const s = document.createElement('script');
+      s.src = 'js/' + ad;
+      s.onload = coz; s.onerror = () => red(new Error(ad));
+      document.head.appendChild(s);
+    });
+  }
+  await bekle(400);
+}
+
+async function testDbSil() {
+  return Promise.race([
+    new Promise(c => { const r = indexedDB.deleteDatabase('kitaplik_deneme4'); r.onsuccess = r.onerror = r.onblocked = () => c('ok'); }),
+    bekle(1500).then(() => 'zaman aşımı')
+  ]);
+}
+
+(async function () {
+  try {
+    await testDbSil();
+    servis = await servisiYukle();
+    dogru(typeof servis.kimlikBagla === 'function' && typeof servis.kimlikCoz === 'function',
+      'Gerçek kullanicilar.js servisi tarayıcıda yüklendi');
+    await uygulamayiYukle();
+
+    /* ---------- Test 5: oturumsuz link → 401 ---------- */
+    yazSatir('bilgi', '--- Test 5: oturum olmadan /api/auth/google/link ---');
+    let kod = null, durumKodu = null;
+    await KT.api.gonder('/api/auth/google/link', { credential: 'sahte:X1' })
+      .catch(h => { kod = h.kod; durumKodu = h.durum; });
+    dogru(kod === 'yetkisiz' && durumKodu === 401, 'Oturumsuz bağlama isteği 401 döndü',
+      kod + '/' + durumKodu);
+    dogru(VT.identities.length === 0, 'Oturumsuz istek hiçbir kayıt oluşturmadı');
+
+    /* ---------- Test 1: giriş + bağlama ---------- */
+    yazSatir('bilgi', '--- Test 1: Kitaplık hesabına giriş → Google hesabı bağla ---');
+    KT.onay = () => Promise.resolve(false);        /* aktarım sorusu çıkmasın */
+    await googleSec('sub-giris', 'kullanici@example.com');
+    await bekle(400);
+
+    const kullaniciA = KT.hesap.kullaniciId();
+    dogru(!!kullaniciA, 'Kitaplık hesabına giriş yapıldı', kullaniciA);
+    const kitapAdedi = VT.identities.filter(x => x.user_id === kullaniciA).length;
+    dogru(kitapAdedi === 1, 'Girişten gelen kimlik kayıtlı', String(kitapAdedi));
+
+    /* Kullanıcının verisi: bağlamadan sonra değişmediğini göstermek için */
+    await KT.depo.kaydet({ id: 'kitap-1', ad: 'Bağlama Öncesi Kitap', yazar: 'Deneme',
+      tur: 'yazma', icerik: 'metin', sayfaSayisi: 3, oran: .707, yogunluk: 10, harf: 50,
+      renk: '#334', kapakTipi: 'tipo', okunanSayfa: 2 });
+    const oncekiKullanici = JSON.stringify(VT.users.find(u => u.id === kullaniciA));
+
+    /* İkinci bir Google hesabı bağlanıyor */
+    const s1 = await KT.hesap.googleBagla({ credential: 'sahte:sub-yeni:ikinci@gmail.com' });
+    dogru(s1 && s1.tamam && !s1.zatenBagli, 'Google hesabı bağlandı');
+    dogru(VT.identities.filter(x => x.user_id === kullaniciA).length === 2,
+      'Mevcut hesaba ikinci kimlik eklendi (yeni kullanıcı açılmadı)',
+      String(VT.identities.length));
+    dogru(VT.users.length === 1, 'Kullanıcı sayısı değişmedi (yeni Kitaplık hesabı yok)',
+      String(VT.users.length));
+    dogru(KT.hesap.kullaniciId() === kullaniciA, 'Kullanıcı kimliği aynı kaldı');
+
+    const durumA = await KT.hesap.googleDurumu(true);
+    dogru(durumA.linked === true, 'Durum ucu "linked: true" diyor');
+    dogru(durumA.email === 'kullanici@example.com' || durumA.email === 'ikinci@gmail.com',
+      'Bağlı hesabın doğrulanmış e-postası bildiriliyor', durumA.email);
+    dogru(durumA.cozulebilir === true, 'İki kimlik varken bağlantı kaldırılabilir');
+
+    /* ---------- Test 2: aynı hesabı tekrar bağla ---------- */
+    yazSatir('bilgi', '--- Test 2: aynı Google hesabını tekrar bağla ---');
+    const oncekiAdet = VT.identities.length;
+    const s2 = await KT.hesap.googleBagla({ credential: 'sahte:sub-yeni:ikinci@gmail.com' });
+    dogru(s2 && s2.zatenBagli === true, '"Zaten bağlı" durumu döndü');
+    dogru(VT.identities.length === oncekiAdet, 'İkinci kayıt OLUŞMADI',
+      oncekiAdet + ' → ' + VT.identities.length);
+
+    /* ---------- Test 4: geçersiz credential ---------- */
+    yazSatir('bilgi', '--- Test 4: geçersiz / manipüle edilmiş credential ---');
+    let h4 = null;
+    await KT.hesap.googleBagla({ credential: 'uydurma.jeton.imzasiz' }).catch(h => { h4 = h; });
+    dogru(!!h4 && h4.durum === 400, 'Geçersiz jeton reddedildi', h4 && h4.durum);
+    dogru(!!h4 && /bağlanamadı/i.test(h4.message || ''), 'Kullanıcıya dostane mesaj gösterildi',
+      h4 && h4.message);
+    dogru(!/audience|JWT|signature/i.test((h4 && h4.message) || ''),
+      'Teknik ayrıntı kullanıcıya sızmadı', h4 && h4.message);
+    dogru(VT.identities.length === oncekiAdet, 'Geçersiz jeton kayıt oluşturmadı');
+
+    /* ---------- Test 3 + 8: hesap başka kullanıcıya bağlıyken ---------- */
+    yazSatir('bilgi', '--- Test 3/8: aynı Google hesabı başka Kitaplık hesabına ---');
+    await KT.hesap.cikisYap(true);
+    await bekle(200);
+    await googleSec('sub-ikinci-kullanici', 'baska@example.com');
+    await bekle(400);
+    const kullaniciB = KT.hesap.kullaniciId();
+    dogru(kullaniciB && kullaniciB !== kullaniciA, 'İkinci Kitaplık hesabına giriş yapıldı');
+
+    let h3 = null;
+    await KT.hesap.googleBagla({ credential: 'sahte:sub-yeni:ikinci@gmail.com' })
+      .catch(h => { h3 = h; });
+    dogru(!!h3 && h3.durum === 409, 'Başka hesaba bağlı Google hesabı reddedildi',
+      h3 && h3.durum);
+    dogru(!!h3 && /başka bir Kitaplık hesabına bağlı/i.test(h3.message || ''),
+      'Sebep açıkça bildiriliyor', h3 && h3.message);
+    const sahip = VT.identities.find(x => x.provider_user_id === 'sub-yeni');
+    dogru(sahip && sahip.user_id === kullaniciA,
+      'İlk hesabın bağlantısı bozulmadı (taşınmadı)', sahip && sahip.user_id);
+    dogru(VT.identities.filter(x => x.provider_user_id === 'sub-yeni').length === 1,
+      'Yalnızca ilk bağlantı duruyor');
+
+    /* ---------- Test 6 + 7: bağlantıyı kaldırma ---------- */
+    yazSatir('bilgi', '--- Test 6/7: bağlantıyı kaldır, veriler kalsın ---');
+    await KT.hesap.cikisYap(true);
+    await bekle(200);
+    await googleSec('sub-giris', 'kullanici@example.com');
+    await bekle(400);
+    dogru(KT.hesap.kullaniciId() === kullaniciA, 'İlk hesaba geri girildi');
+
+    const oncekiKitaplar = await KT.depo.tumKitaplar();
+    await KT.hesap.googleCoz('sub-yeni');
+    const durumB = await KT.hesap.googleDurumu(true);
+
+    dogru(!VT.identities.some(x => x.provider_user_id === 'sub-yeni'),
+      'Bağlantı kaldırıldı');
+    dogru(VT.identities.filter(x => x.user_id === kullaniciA).length === 1,
+      'Giriş kimliği yerinde duruyor');
+    dogru(durumB.linked === true && durumB.cozulebilir === false,
+      'Tek kimlik kalınca bağlantı artık kaldırılamaz');
+
+    const sonrakiKitaplar = await KT.depo.tumKitaplar();
+    dogru(sonrakiKitaplar.length === oncekiKitaplar.length,
+      'Kitaplar aynen duruyor', oncekiKitaplar.length + ' → ' + sonrakiKitaplar.length);
+    dogru(sonrakiKitaplar[0] && sonrakiKitaplar[0].okunanSayfa === 2,
+      'Okuma ilerlemesi korundu', sonrakiKitaplar[0] && String(sonrakiKitaplar[0].okunanSayfa));
+    dogru(JSON.stringify(VT.users.find(u => u.id === kullaniciA)) === oncekiKullanici,
+      'Kullanıcı kaydı değişmedi');
+    dogru(KT.hesap.kullaniciId() === kullaniciA, 'Kullanıcı kimliği hâlâ aynı');
+
+    /* Son kimlik kaldırılamaz (kilitlenme koruması) */
+    let h6 = null;
+    await KT.hesap.googleCoz('sub-giris').catch(h => { h6 = h; });
+    dogru(!!h6 && h6.durum === 409, 'Son giriş yöntemi kaldırılamadı', h6 && h6.durum);
+    dogru(VT.identities.filter(x => x.user_id === kullaniciA).length === 1,
+      'Hesap erişilebilir kaldı');
+
+    /* ---------- Arayüz ---------- */
+    yazSatir('bilgi', '--- Arayüz: hesap penceresindeki "Google Hesabı" bölümü ---');
+    KT.hesap.pencere();
+    await kosulBekle(() => document.querySelector('#perde .ayar-satiri--google'), 5000);
+    const bolum = document.querySelector('#perde .ayar-satiri--google');
+    dogru(!!bolum, 'Hesap penceresinde Google Hesabı bölümü var');
+    await kosulBekle(() => /bağlı/i.test(bolum.textContent), 5000);
+    dogru(/Google Hesabı/.test(bolum.textContent), 'Başlık doğru', bolum.textContent.slice(0, 40));
+    dogru(/Google hesabı bağlı/.test(bolum.textContent), 'Bağlı durumu gösteriliyor');
+    dogru(/kullanici@example\.com/.test(bolum.textContent), 'Doğrulanmış e-posta gösteriliyor',
+      bolum.textContent.slice(0, 120));
+    const kaldirD = [...bolum.querySelectorAll('.dugme')].find(d => /kaldır/i.test(d.textContent));
+    dogru(!!kaldirD, 'Bağlantıyı kaldırma düğmesi var');
+    dogru(kaldirD && kaldirD.hasAttribute('disabled'),
+      'Tek giriş yöntemi olduğu için düğme kapalı');
+    KT.kipKapat();
+    await bekle(200);
+
+    /* Bağlı değilken düğme çıkıyor mu? */
+    VT.identities = VT.identities.filter(x => x.user_id !== kullaniciA);
+    VT.identities.push({ id: yeniId('i'), user_id: kullaniciA, provider: 'apple',
+      provider_user_id: 'apple-1', email: null, email_verified: false,
+      linked_at: new Date(), created_at: new Date() });
+    KT.hesap.pencere();
+    await kosulBekle(() => {
+      const b = document.querySelector('#perde .ayar-satiri--google');
+      return b && /bağlı değil/i.test(b.textContent);
+    }, 5000);
+    const bolum2 = document.querySelector('#perde .ayar-satiri--google');
+    dogru(/Google hesabı bağlı değil/.test(bolum2.textContent),
+      'Bağlı değilken "bağlı değil" yazıyor', bolum2.textContent.slice(0, 90));
+    dogru(!!bolum2.querySelector('.hesap-giris'), 'Google bağlama düğmesi yuvası çizildi');
+    KT.kipKapat();
+
+  } catch (h) {
+    kalan++;
+    yazSatir('hata', 'ÇÖKME: ' + (h && h.stack || h));
+  }
+
+  try {
+    await testDbSil();
+    Object.keys(oncekiDepo).forEach(a => {
+      if (oncekiDepo[a] === null) localStorage.removeItem(a);
+      else localStorage.setItem(a, oncekiDepo[a]);
+    });
+    csrfSil();
+    yazSatir('bilgi', '--- temizlendi ---');
+  } catch (h) { yazSatir('hata', 'Temizlik: ' + h.message); }
+
+  const ust = document.getElementById('ust');
+  ust.textContent = kalan ? (kalan + ' başarısız / ' + (gecen + kalan) + ' denetim')
+                          : ('Hepsi geçti · ' + gecen + ' denetim');
+  ust.className = kalan ? 'hata' : 'ok';
+  window.__sonuc = { gecen, kalan };
+})();
+</script>
+</body>
+</html>

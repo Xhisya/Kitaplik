@@ -1,0 +1,68 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Kitaplık · sözdizim denetimi</title>
+<style>
+ body{font:14px ui-monospace,Consolas,monospace;background:#14162a;color:#EEEBDA;padding:24px}
+ .ok{color:#8fd18a}.hata{color:#ff9b7a}
+ pre{white-space:pre-wrap;margin:2px 0}
+</style>
+<h1 id="ust">Çalışıyor…</h1>
+<div id="cikti"></div>
+<script>
+/* Bu makinede node yok. Sunucu dosyalarını CommonJS sarmalayıcısıyla
+   new Function'a vererek AYRIŞTIRMA (parse) hatalarını yakalıyoruz.
+   Kod çalıştırılmıyor; yalnız sözdizimi denetleniyor. */
+const sunucu = [
+ 'server/src/config.js','server/src/app.js','server/src/index.js',
+ 'server/src/db/pool.js','server/src/db/migrate.js',
+ 'server/src/auth/googleToken.js','server/src/auth/session.js',
+ 'server/src/middleware/hatalar.js','server/src/middleware/kimlik.js',
+ 'server/src/middleware/guvenlik.js','server/src/middleware/hizSiniri.js',
+ 'server/src/services/kullanicilar.js','server/src/services/kitaplar.js',
+ 'server/src/services/dosyalar.js','server/src/services/storage/index.js',
+ 'server/src/services/storage/yerelDisk.js','server/src/services/storage/s3.js',
+ 'server/src/routes/saglik.js','server/src/routes/kimlik.js',
+ 'server/src/routes/kitaplar.js','server/src/routes/dosyalar.js'
+];
+const on = ['js/ui.js','js/ayarlar.js','js/store.js','js/api.js','js/senk.js','js/metin.js',
+ 'js/gorsel.js','js/sayfagorsel.js','js/yazibicim.js','js/pdfyaz.js','js/ogren.js','js/hesap.js',
+ 'js/pdfyukle.js','js/inceleme.js','js/book3d.js','js/shelf.js','js/ekle.js','js/reader.js','js/writer.js','js/app.js'];
+
+const cikti = document.getElementById('cikti');
+let hataSayisi = 0;
+
+function yaz(sinif, metin){
+  const p = document.createElement('pre');
+  p.className = sinif; p.textContent = metin; cikti.appendChild(p);
+}
+
+async function dene(yol, sarmala){
+  let kaynak;
+  try {
+    const y = await fetch('../' + yol, {cache:'no-store'});
+    if (!y.ok) throw new Error('HTTP ' + y.status);
+    kaynak = await y.text();
+  } catch (h) { hataSayisi++; yaz('hata', 'X  ' + yol + '  → okunamadı: ' + h.message); return; }
+
+  try {
+    if (sarmala) new Function('exports','require','module','__filename','__dirname', kaynak);
+    else new Function(kaynak);
+    yaz('ok', 'OK ' + yol + '  (' + kaynak.length + ' bayt)');
+  } catch (h) {
+    hataSayisi++;
+    yaz('hata', 'X  ' + yol + '  → ' + h.name + ': ' + h.message);
+  }
+}
+
+(async () => {
+  yaz('', '--- sunucu (CommonJS) ---');
+  for (const y of sunucu) await dene(y, true);
+  yaz('', '');
+  yaz('', '--- tarayıcı ---');
+  for (const y of on) await dene(y, false);
+  document.getElementById('ust').textContent =
+    hataSayisi ? (hataSayisi + ' dosyada sözdizim hatası') : 'Hepsi geçti (' + (sunucu.length+on.length) + ' dosya)';
+  document.getElementById('ust').className = hataSayisi ? 'hata' : 'ok';
+  window.__sonuc = {hata: hataSayisi};
+})();
+</script>

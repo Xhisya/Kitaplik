@@ -1,0 +1,487 @@
+<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<title>Kitaplık · sıralama ve öğren denemeleri</title>
+<!-- pdfyukle.js yollarını document.baseURI'den kurar; kök buraya taşınıyor -->
+<base href="../">
+<link rel="stylesheet" href="../assets/fonts/fonts.css">
+<link rel="stylesheet" href="../css/base.css">
+<link rel="stylesheet" href="../css/ui.css">
+<link rel="stylesheet" href="../css/book3d.css">
+<link rel="stylesheet" href="../css/shelf.css">
+<link rel="stylesheet" href="../css/reader.css">
+<link rel="stylesheet" href="../css/writer.css">
+<link rel="stylesheet" href="../css/tema.css">
+<style>
+ #rapor{position:fixed;inset:0 0 auto auto;width:520px;max-height:100vh;overflow:auto;
+        background:#0f1122;color:#EEEBDA;font:12px ui-monospace,Consolas,monospace;padding:14px;z-index:9999;
+        pointer-events:none}
+ .ok{color:#8fd18a}.hata{color:#ff9b7a}.bilgi{color:#9aa0c8}
+ pre{white-space:pre-wrap;margin:1px 0}
+</style>
+</head>
+<body>
+<div id="rapor"><h1 id="ust" style="font-size:15px;margin:0 0 10px">Hazırlanıyor…</h1><div id="cikti"></div></div>
+<div id="sahne"></div>
+
+<script>
+/* Tarayıcı paneli gizliyken requestAnimationFrame tetiklenmiyor; pdf.js'in
+   sayfa çizimi (kapak üretimi) rAF'a bağlı olduğu için sonsuza kadar
+   bekliyor. Bu YALNIZ deneme ortamının kısıtı — gerçek tarayıcıda rAF
+   normal akar. Testin ilerleyebilmesi için zamanlayıcıya bağlıyoruz. */
+if (!window.__rafYama) {
+  window.__rafYama = true;
+  window.requestAnimationFrame = function (f) { return setTimeout(function () { f(performance.now()); }, 16); };
+  window.cancelAnimationFrame = function (t) { clearTimeout(t); };
+}
+
+/* Gerçek kitaplığa dokunmadan çalış: ayrı veritabanı. */
+const gercekAc = indexedDB.open.bind(indexedDB);
+indexedDB.open = (ad, s) => gercekAc(ad === 'kitaplik' ? 'kitaplik_deneme2' : ad, s);
+
+const oncekiDepo = {};
+const cikti = document.getElementById('cikti');
+let gecen = 0, kalan = 0;
+const bekle = ms => new Promise(c => setTimeout(c, ms));
+
+function yazSatir(sinif, metin) {
+  const p = document.createElement('pre');
+  p.className = sinif; p.textContent = metin; cikti.appendChild(p);
+}
+function dogru(kosul, ad, ek) {
+  if (kosul) { gecen++; yazSatir('ok', 'OK  ' + ad); }
+  else { kalan++; yazSatir('hata', 'X   ' + ad + (ek ? '  → ' + ek : '')); }
+}
+async function kosulBekle(f, enFazlaMs) {
+  const bitis = Date.now() + (enFazlaMs || 6000);
+  while (Date.now() < bitis) {
+    try { if (await f()) return true; } catch (h) {}
+    await bekle(100);
+  }
+  return false;
+}
+
+async function testDbSil() {
+  return Promise.race([
+    new Promise(c => { const r = indexedDB.deleteDatabase('kitaplik_deneme2'); r.onsuccess = r.onerror = r.onblocked = () => c('ok'); }),
+    bekle(1500).then(() => 'zaman aşımı')
+  ]);
+}
+
+async function uygulamayiYukle() {
+  const html = await (await fetch('../index.html', { cache: 'no-store' })).text();
+  const belge = new DOMParser().parseFromString(html, 'text/html');
+  belge.querySelectorAll('script').forEach(s => s.remove());
+  document.getElementById('sahne').innerHTML = belge.body.innerHTML;
+
+  ['kitaplik.ayar','kitaplik.hesap','kitaplik.bekleyen','kitaplik.sozluk']
+    .forEach(a => { oncekiDepo[a] = localStorage.getItem(a); });
+  localStorage.setItem('kitaplik.ayar', JSON.stringify({ hareket: false, sira: 'elle' }));
+  localStorage.removeItem('kitaplik.hesap');
+
+  const sira = ['ui.js','ayarlar.js','store.js','api.js','senk.js','metin.js','gorsel.js',
+    'sayfagorsel.js','yazibicim.js','pdfyaz.js','ogren.js','hesap.js','pdfyukle.js','inceleme.js','book3d.js',
+    'shelf.js','ekle.js','reader.js','writer.js','app.js'];
+  for (const ad of sira) {
+    await new Promise((coz, red) => {
+      const s = document.createElement('script');
+      s.src = '../js/' + ad;
+      s.onload = coz; s.onerror = () => red(new Error(ad));
+      document.head.appendChild(s);
+    });
+  }
+  await bekle(400);
+}
+
+function rafSirasi() {
+  return [...document.querySelectorAll('#raflar .raf-kitap')].map(d => d.dataset.id);
+}
+
+async function kitapEkle(id, ad, renk, sayfa) {
+  await KT.depo.kaydet({ id, ad, yazar: 'Deneme', tur: 'yazma', icerik: 'metin',
+    sayfaSayisi: sayfa, oran: .707, yogunluk: 10, harf: 100, renk,
+    kapakTipi: 'tipo', okunanSayfa: 1 });
+  await KT.depo.metinYaz(id, ['Zebercet taşı gümüş bir lengerde parlıyordu.',
+    'Zebercet yeniden geçti, ikinci sayfada da duruyor.'], {});
+}
+</script>
+<script>
+(async function () {
+  try {
+    await testDbSil();
+    await uygulamayiYukle();
+
+    /* ---------- kitaplar ---------- */
+    /* Renkler bilerek dağınık: kırmızı(0°), yeşil(120°), mavi(240°), gri */
+    await kitapEkle('k-zebra', 'Zebra Kitabı',   '#B4302A', 400);
+    await kitapEkle('k-ada',   'Ada',            '#2E8B45', 120);
+    await kitapEkle('k-cinar', 'Çınar Gölgesi',  '#2A50B4', 900);
+    await kitapEkle('k-mavi',  'İstanbul',       '#7A7A7A', 60);
+    await KT.raf.yenile();
+    await bekle(300);
+
+    dogru(rafSirasi().length === 4, 'Dört kitap rafta çizildi', JSON.stringify(rafSirasi()));
+
+    /* ---------- 1) Ada göre ---------- */
+    yazSatir('bilgi', '--- sıralama: ada göre (tr-TR) ---');
+    document.querySelector('#sira [data-sira="ad"]').click();
+    await bekle(250);
+    const adSira = rafSirasi();
+    /* tr-TR: Ada, Çınar Gölgesi, İstanbul, Zebra Kitabı  (Ç ve İ doğru yerde) */
+    dogru(JSON.stringify(adSira) === JSON.stringify(['k-ada','k-cinar','k-mavi','k-zebra']),
+      'Alfabetik sıra tr-TR kurallarıyla doğru', JSON.stringify(adSira));
+
+    /* ---------- 2) Boyuta göre ---------- */
+    yazSatir('bilgi', '--- sıralama: boyuta göre ---');
+    document.querySelector('#sira [data-sira="boyut"]').click();
+    await bekle(250);
+    const boySira = rafSirasi();
+    dogru(JSON.stringify(boySira) === JSON.stringify(['k-cinar','k-zebra','k-ada','k-mavi']),
+      'Kalından inceye sıralandı (900, 400, 120, 60)', JSON.stringify(boySira));
+
+    /* ---------- 3) Renge göre ---------- */
+    yazSatir('bilgi', '--- sıralama: renk skalası ---');
+    document.querySelector('#sira [data-sira="renk"]').click();
+    await bekle(250);
+    const renkSira = rafSirasi();
+    /* ton sırası: kırmızı(≈2°) → yeşil(≈134°) → mavi(≈223°), gri en sonda */
+    dogru(JSON.stringify(renkSira) === JSON.stringify(['k-zebra','k-ada','k-cinar','k-mavi']),
+      'Renk skalası: kırmızı → yeşil → mavi, gri sonda', JSON.stringify(renkSira));
+
+    /* ---------- 4) Ayar kalıcı mı ---------- */
+    dogru(JSON.parse(localStorage.getItem('kitaplik.ayar')).sira === 'renk',
+      'Seçilen sıralama kipi ayarlara yazıldı');
+    dogru(document.querySelector('#sira [data-sira="renk"]').getAttribute('aria-pressed') === 'true',
+      'Seçili sıralama düğmesi işaretli');
+
+    /* ---------- 5) Elle sürükleme ---------- */
+    yazSatir('bilgi', '--- elle sıralama: sürükleyip bırakma ---');
+    document.querySelector('#sira [data-sira="elle"]').click();
+    await bekle(250);
+    const oncesi = rafSirasi();
+
+    const kaynak = document.querySelector('[data-id="' + oncesi[0] + '"]');
+    const hedef = document.querySelector('[data-id="' + oncesi[2] + '"]');
+    /* Rafın görünür alanda olması şart: elementFromPoint görünüm dışında null döner. */
+    hedef.scrollIntoView({ block: 'center' });
+    await bekle(250);
+    const hk = hedef.getBoundingClientRect();
+    const kk = kaynak.getBoundingClientRect();
+
+    /* GERÇEK isabet testiyle sürükleme: elementFromPoint hedefi bulmalı.
+       (Sentetik olayı doğrudan öğeye göndermek bu hatayı gizlerdi.) */
+    /* Bırakma hedefi artık isabet testine değil, imlecin altındaki RAFTAKİ
+       en yakın kitaba göre belirleniyor: 3B kitabın gövdesi kendi yerleşim
+       kutusunun dışına taştığı için elementFromPoint komşuyu döndürebiliyor.
+       Denetlenen şey bu yüzden "bir rafın üstünde miyiz". */
+    const altOge = document.elementFromPoint(hk.left + hk.width / 2, hk.top + hk.height / 2);
+    dogru(!!(altOge && altOge.closest && altOge.closest('.raf__kitaplar')),
+      'Bırakma noktası gerçek isabet testiyle bir rafa düşüyor',
+      altOge ? altOge.className : 'null');
+
+    kaynak.dispatchEvent(new PointerEvent('pointerdown', {
+      bubbles: true, clientX: kk.left + kk.width / 2, clientY: kk.top + kk.height / 2,
+      pointerId: 1, button: 0
+    }));
+    await bekle(420);                                  /* basılı tutma eşiği */
+    dogru(kaynak.classList.contains('raf-kitap--suruluyor'), 'Basılı tutunca sürükleme başladı');
+
+    /* hedefin sağ yarısına bırak → hedeften SONRA yerleşmeli */
+    document.dispatchEvent(new PointerEvent('pointermove', {
+      bubbles: true, clientX: hk.left + hk.width * 0.9, clientY: hk.top + hk.height / 2, pointerId: 1
+    }));
+    await bekle(120);
+    document.dispatchEvent(new PointerEvent('pointerup', { bubbles: true, pointerId: 1 }));
+
+    await kosulBekle(async () => {
+      const k = await KT.depo.kitap(oncesi[0]);
+      return k && Number.isFinite(k.sira) && k.sira > 0;
+    }, 6000);
+    await bekle(300);
+
+    const sonrasi = rafSirasi();
+    dogru(JSON.stringify(sonrasi) !== JSON.stringify(oncesi), 'Sürükleme sırayı değiştirdi',
+      JSON.stringify(oncesi) + ' → ' + JSON.stringify(sonrasi));
+    dogru(sonrasi.indexOf(oncesi[0]) > sonrasi.indexOf(oncesi[2]),
+      'Sürüklenen kitap hedefin arkasına yerleşti', JSON.stringify(sonrasi));
+
+    const kayit = await KT.depo.kitap(oncesi[0]);
+    dogru(Number.isFinite(kayit.sira), 'Sıra numarası kitaba yazıldı', String(kayit.sira));
+    dogru(JSON.parse(localStorage.getItem('kitaplik.ayar')).sira === 'elle',
+      'Sürükleyince kip "elle"ye döndü');
+
+    /* Yeniden çizimde sıra korunuyor mu? */
+    await KT.raf.yenile();
+    await bekle(250);
+    dogru(JSON.stringify(rafSirasi()) === JSON.stringify(sonrasi),
+      'Yeniden çizimde elle sıra korundu', JSON.stringify(rafSirasi()));
+
+    /* ---------- 6) Okuma ekranı: imleç ve seçim ---------- */
+    yazSatir('bilgi', '--- okuma: metin imleci ve seçim ---');
+    KT.git('okuma', 'k-ada');
+    await kosulBekle(() => {
+      const g = [...document.querySelectorAll('#acikKitap .sayfa__metin')]
+        .filter(m => !m.closest('.ak__yaprak') && getComputedStyle(m).visibility === 'visible');
+      return g.some(m => m.textContent.indexOf('Zebercet') >= 0);
+    }, 9000);
+    await bekle(500);
+
+    /* Çevirme yaprağındaki kopyalar görünmez (visibility:hidden) ve
+       seçilemez; yalnız gerçekten görünen sayfada arıyoruz. */
+    const gorunenler = [...document.querySelectorAll('#acikKitap .sayfa__metin')]
+      .filter(function (m) {
+        return !m.closest('.ak__yaprak') && getComputedStyle(m).visibility === 'visible';
+      });
+    const metinKutu = gorunenler.find(m => m.textContent.indexOf('Zebercet') >= 0) || gorunenler[0];
+    dogru(!!metinKutu, 'Okuma sayfası çizildi ve görünür');
+    dogru(getComputedStyle(metinKutu).cursor === 'text',
+      'Metnin üstünde imleç "text" oluyor', metinKutu ? getComputedStyle(metinKutu).cursor : '-');
+    dogru(['text','auto'].indexOf(getComputedStyle(metinKutu).userSelect) >= 0,
+      'Metin seçilebilir', getComputedStyle(metinKutu).userSelect);
+
+    /* "Zebercet" kelimesini seç */
+    const yurutec = document.createTreeWalker(metinKutu, NodeFilter.SHOW_TEXT);
+    let dugum = null, yer = -1;
+    while (yurutec.nextNode()) {
+      yer = yurutec.currentNode.nodeValue.indexOf('Zebercet');
+      if (yer >= 0) { dugum = yurutec.currentNode; break; }
+    }
+    dogru(!!dugum, 'Sayfada aranacak kelime bulundu');
+
+    if (dugum) {
+      const aralik = document.createRange();
+      aralik.setStart(dugum, yer);
+      aralik.setEnd(dugum, yer + 8);
+      const secim = window.getSelection();
+      secim.removeAllRanges();
+      secim.addRange(aralik);
+
+      const balonGeldi = await kosulBekle(() => document.querySelector('.ogren-balon'), 3000);
+      dogru(balonGeldi, 'Seçimden sonra "Öğren" balonu belirdi');
+
+      /* Seçim varken sayfaya tıklamak sayfayı çevirmemeli */
+      const oncekiSayfa = document.querySelector('#okumaSayac') ? document.querySelector('#okumaSayac').textContent : '';
+      document.getElementById('acikKitap').dispatchEvent(new MouseEvent('click', { bubbles: true, clientX: 500, clientY: 300 }));
+      await bekle(300);
+      const sonrakiSayfa = document.querySelector('#okumaSayac') ? document.querySelector('#okumaSayac').textContent : '';
+      dogru(oncekiSayfa === sonrakiSayfa, 'Kelime seçiliyken tıklamak sayfayı çevirmedi',
+        oncekiSayfa + ' → ' + sonrakiSayfa);
+
+      window.getSelection().removeAllRanges();
+      await bekle(300);
+      dogru(!document.querySelector('.ogren-balon'), 'Seçim kalkınca balon kayboldu');
+    }
+
+
+    /* ---------- 8) Yakınlaştırınca seçim ---------- */
+    yazSatir('bilgi', '--- okuma: yakınken seçim ve kaydırma ---');
+    const sahne = document.getElementById('okumaSahne');
+    const ak = document.getElementById('acikKitap');
+    document.getElementById('btnYakinArti').click();
+    document.getElementById('btnYakinArti').click();
+    document.getElementById('btnYakinArti').click();
+    await bekle(400);
+    dogru(sahne.classList.contains('yakin'), 'Sahne yakınlaştırıldı');
+    dogru(getComputedStyle(metinKutu).cursor === 'text',
+      'Yakınken de metnin üstünde imleç "text"', getComputedStyle(metinKutu).cursor);
+
+    function kaydirmaDegeri() { return ak.style.getPropertyValue('--kx') || '0px'; }
+
+    /* (a) metnin üstünde sürükleme → kaydırma OLMAMALI (seçim yapılacak) */
+    const mk = metinKutu.getBoundingClientRect();
+    const oncekiKx = kaydirmaDegeri();
+    metinKutu.dispatchEvent(new PointerEvent('pointerdown', {
+      bubbles: true, pointerId: 7, button: 0, pointerType: 'mouse',
+      clientX: mk.left + mk.width / 2, clientY: mk.top + mk.height / 2
+    }));
+    sahne.dispatchEvent(new PointerEvent('pointermove', {
+      bubbles: true, pointerId: 7, pointerType: 'mouse',
+      clientX: mk.left + mk.width / 2 + 60, clientY: mk.top + mk.height / 2 + 40
+    }));
+    sahne.dispatchEvent(new PointerEvent('pointerup', { bubbles: true, pointerId: 7 }));
+    await bekle(200);
+    dogru(kaydirmaDegeri() === oncekiKx,
+      'Metnin üstünde sürüklemek sayfayı kaydırmadı (seçime bırakıldı)',
+      oncekiKx + ' → ' + kaydirmaDegeri());
+
+    /* (b) sayfa dışında sürükleme → kaydırma OLMALI */
+    const sk = sahne.getBoundingClientRect();
+    sahne.dispatchEvent(new PointerEvent('pointerdown', {
+      bubbles: true, pointerId: 8, button: 0, pointerType: 'mouse',
+      clientX: sk.left + 12, clientY: sk.top + 12
+    }));
+    sahne.dispatchEvent(new PointerEvent('pointermove', {
+      bubbles: true, pointerId: 8, pointerType: 'mouse',
+      clientX: sk.left + 90, clientY: sk.top + 70
+    }));
+    sahne.dispatchEvent(new PointerEvent('pointerup', { bubbles: true, pointerId: 8 }));
+    await bekle(200);
+    dogru(kaydirmaDegeri() !== oncekiKx,
+      'Sayfa dışında sürüklemek sahneyi kaydırdı', oncekiKx + ' → ' + kaydirmaDegeri());
+
+    /* (c) çift tık metin bloğu seçmemeli */
+    const cift = new MouseEvent('mousedown', {
+      bubbles: true, cancelable: true, detail: 2,
+      clientX: mk.left + mk.width / 2, clientY: mk.top + mk.height / 2
+    });
+    metinKutu.dispatchEvent(cift);
+    dogru(cift.defaultPrevented, 'Çift tık iptal ediliyor (paragraf seçilmiyor)');
+
+    const uc = new MouseEvent('mousedown', { bubbles: true, cancelable: true, detail: 3 });
+    metinKutu.dispatchEvent(uc);
+    dogru(uc.defaultPrevented, 'Üç tık da iptal ediliyor');
+
+    const tek = new MouseEvent('mousedown', { bubbles: true, cancelable: true, detail: 1 });
+    metinKutu.dispatchEvent(tek);
+    dogru(!tek.defaultPrevented, 'Tek tık engellenmiyor (sayfa çevirme çalışsın)');
+
+    document.getElementById('btnYakinSifirla').click();
+    await bekle(250);
+
+    /* ---------- 7) Sözlük araması (gerçek ağ) ---------- */
+    yazSatir('bilgi', '--- öğren: TDK ve Vikipedi (gerçek istek) ---');
+    dogru(KT.ogren.adaylar('kitabın').indexOf('kitap') >= 0,
+      'Kök adayları ünsüz yumuşamasını geri alıyor (kitabın → kitap)',
+      JSON.stringify(KT.ogren.adaylar('kitabın')));
+
+    const s1 = await KT.ogren.ara('zebercet').catch(h => ({ hataMesaji: h.message }));
+    dogru(s1 && s1.anlamlar && /krizolit|silikat/i.test(s1.anlamlar[0].anlam),
+      '"zebercet" TDK\u0027dan anlamıyla geldi', JSON.stringify(s1).slice(0, 160));
+
+    const s2 = await KT.ogren.ara('kitaplardan').catch(h => ({ hataMesaji: h.message }));
+    dogru(s2 && s2.kok === 'kitap', 'Çekimli "kitaplardan" kökü bulundu', s2 && s2.kok);
+
+    const s3 = await KT.ogren.ara('gördüğü').catch(h => ({ hataMesaji: h.message }));
+    dogru(s3 && s3.kok === 'görmek', 'Fiil "gördüğü" mastarıyla bulundu', s3 && s3.kok);
+
+    const s4 = await KT.ogren.ara('kuantum').catch(h => ({ hataMesaji: h.message }));
+    dogru(s4 && !s4.bulunamadi, '"kuantum" bir kaynaktan geldi', s4 && (s4.kaynak || s4.hataMesaji));
+
+    const s5 = await KT.ogren.ara('xyzqwlmn').catch(h => ({ hataMesaji: h.message }));
+    dogru(s5 && s5.bulunamadi, 'Uydurma kelime için "bulunamadı" döndü', JSON.stringify(s5).slice(0, 120));
+
+    /* Önbellek */
+    const t0 = performance.now();
+    await KT.ogren.ara('zebercet');
+    dogru(performance.now() - t0 < 60, 'İkinci arama önbellekten geldi (ağ yok)',
+      Math.round(performance.now() - t0) + ' ms');
+
+    /* Pencere gerçekten çiziliyor mu? */
+    await KT.ogren.goster('zebercet');
+    await bekle(400);
+    const kip = document.getElementById('perde');
+    dogru(/krizolit|silikat/i.test(kip.textContent), 'Öğren penceresi anlamı gösterdi');
+    dogru(/TDK/.test(kip.textContent), 'Kaynak belirtildi');
+    KT.kipKapat();
+
+
+    /* ---------- 9) PDF sihirbazı, uçtan uca ---------- */
+    yazSatir('bilgi', '--- PDF ekleme: inceleme → yazım → rafa yerleşme ---');
+    KT.git('raf');
+    await bekle(300);
+    KT.ekle.baslat();
+    /* Sihirbaz önce "Nasıl başlayalım?" diye soruyor: PDF yolunu seçiyoruz. */
+    await kosulBekle(() => document.querySelector('#perde .yol'), 6000);
+    const pdfYolu = [...document.querySelectorAll('#perde .yol')]
+      .find(d => /PDF/i.test(d.textContent));
+    dogru(!!pdfYolu, 'Sihirbazda PDF yolu bulundu');
+    pdfYolu.click();
+    await kosulBekle(() => document.querySelector('#perde .birak'), 6000);
+    dogru(!!document.querySelector('#perde .birak'), 'PDF bırakma alanı açıldı');
+
+    const asamalar = [];
+    const adEl = () => document.querySelector('#perde .donusum__ad');
+    /* Aşama adları çok hızlı değişebiliyor (ve gizli panelde setInterval
+       kısılıyor); her değişikliği yakalamak için MutationObserver. */
+    const gozcu = new MutationObserver(() => {
+      const e = adEl();
+      if (e && e.textContent && asamalar[asamalar.length - 1] !== e.textContent) {
+        asamalar.push(e.textContent);
+      }
+    });
+    gozcu.observe(document.getElementById('perde'), {
+      subtree: true, childList: true, characterData: true
+    });
+    if (adEl()) asamalar.push(adEl().textContent);
+
+    const pdfVeri = await (await fetch('../ornek/roman-buyuk-boy.pdf')).arrayBuffer();
+    const dosya = new File([pdfVeri], 'roman-buyuk-boy.pdf', { type: 'application/pdf' });
+    const aktarim = new DataTransfer();
+    aktarim.items.add(dosya);
+    document.querySelector('#perde .birak').dispatchEvent(
+      new DragEvent('drop', { bubbles: true, cancelable: true, dataTransfer: aktarim })
+    );
+
+    const bitti = await kosulBekle(() => {
+      const e = adEl();
+      return e && /yeniden yazıldı|görüntü|bulunamadı|çıkarılamadı/i.test(e.textContent);
+    }, 30000);
+    gozcu.disconnect();
+
+    dogru(bitti, 'Dönüştürme tamamlandı', adEl() ? adEl().textContent : 'yok');
+    dogru(/yeniden yazıldı/i.test(adEl().textContent),
+      'Düz metin PDF metne çevrildi', adEl().textContent);
+    dogru(asamalar.some(a => /inceleniyor/i.test(a)),
+      'Önce inceleme aşaması gösterildi', JSON.stringify(asamalar));
+    dogru(asamalar.some(a => /yazılıyor/i.test(a)),
+      'Sonra "harfler yazılıyor" aşaması gösterildi', JSON.stringify(asamalar));
+    dogru(/harf/.test(document.querySelector('#perde .donusum__not').textContent),
+      'Sonuç özetinde harf sayısı var',
+      document.querySelector('#perde .donusum__not').textContent.slice(0, 70));
+
+    const yerlestir = [...document.querySelectorAll('#perde .dugme')]
+      .find(d => /Rafa yerleştir/.test(d.textContent));
+    dogru(yerlestir && !yerlestir.hasAttribute('disabled'), 'Kaydet düğmesi etkinleşti');
+    yerlestir.click();
+
+    /* kaydet() önce künyeyi, sonra dosyaları, en son metni yazıyor:
+       metin gelene kadar bekle, yoksa test kaydın ortasını okur. */
+    await kosulBekle(async () => {
+      const liste = await KT.depo.tumKitaplar();
+      const k = liste.find(x => x.tur === 'pdf');
+      if (!k) return false;
+      const ic = await KT.depo.icerik(k.id);
+      return ic && ic.sayfalar && ic.sayfalar.length;
+    }, 20000);
+    const eklenen = (await KT.depo.tumKitaplar()).find(k => k.tur === 'pdf');
+    dogru(!!eklenen, 'Kitap rafa yerleşti');
+    dogru(eklenen && eklenen.icerik === 'metin', 'Kitap metin kitabı olarak kaydedildi',
+      eklenen && eklenen.icerik);
+    dogru(eklenen && eklenen.sayfaSayisi === 40, 'Sayfa sayısı değişmedi (40)',
+      eklenen && String(eklenen.sayfaSayisi));
+
+    const icerik = await KT.depo.icerik(eklenen.id);
+    dogru(icerik.sayfalar && icerik.sayfalar.length === 40,
+      'Kırk sayfanın metni de kaydedildi', icerik.sayfalar ? icerik.sayfalar.length : 0);
+    dogru(icerik.sayfalar.join('').length > 2000, 'Metin gerçekten kopyalandı',
+      icerik.sayfalar.join('').length + ' harf');
+
+    const dosyalar = await KT.depo.dosya(eklenen.id);
+    dogru(!(dosyalar && dosyalar.pdf), 'Metne çevrilen kitapta PDF saklanmadı');
+    KT.kipKapat();
+    await bekle(200);
+  } catch (h) {
+    kalan++;
+    yazSatir('hata', 'ÇÖKME: ' + (h && h.stack || h));
+  }
+
+  /* temizlik */
+  try {
+    await testDbSil();
+    Object.keys(oncekiDepo).forEach(a => {
+      if (oncekiDepo[a] === null) localStorage.removeItem(a);
+      else localStorage.setItem(a, oncekiDepo[a]);
+    });
+    yazSatir('bilgi', '--- temizlendi ---');
+  } catch (h) { yazSatir('hata', 'Temizlik: ' + h.message); }
+
+  const ust = document.getElementById('ust');
+  ust.textContent = kalan ? (kalan + ' başarısız / ' + (gecen + kalan) + ' denetim')
+                          : ('Hepsi geçti · ' + gecen + ' denetim');
+  ust.className = kalan ? 'hata' : 'ok';
+  window.__sonuc = { gecen, kalan };
+})();
+</script>
+</body>
+</html>

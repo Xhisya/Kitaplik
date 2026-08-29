@@ -1,0 +1,490 @@
+<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<title>Kitaplık · hesap senaryoları</title>
+<style>
+ body{font:13px ui-monospace,Consolas,monospace;background:#14162a;color:#EEEBDA;padding:20px;margin:0}
+ h1{font-size:16px;margin:0 0 14px}
+ .ok{color:#8fd18a}.hata{color:#ff9b7a}.bilgi{color:#9aa0c8}
+ pre{white-space:pre-wrap;margin:1px 0}
+ #sahne{position:fixed;left:-9999px;top:0;width:1200px;height:800px}
+</style>
+</head>
+<body>
+<h1 id="ust">Hazırlanıyor…</h1>
+<div id="cikti"></div>
+<div id="sahne"></div>
+
+<script>
+/* ============================================================
+   Hesap ve senkron senaryoları · sahte sunucu
+   ------------------------------------------------------------
+   Bu makinede node/PostgreSQL yok; gerçek backend çalıştırılamıyor.
+   Bu sayfa, backend'in SÖZLEŞMESİNİ (uçlar, durum kodları, çerez ve
+   CSRF davranışı) taklit eden bir sahte sunucu kurar ve uygulamanın
+   gerçek js/ dosyalarını bunun üzerinde çalıştırır.
+
+   Kullanıcının gerçek kitaplığına DOKUNULMAZ: indexedDB.open çağrıları
+   "kitaplik_deneme" adlı ayrı bir veritabanına yönlendirilir.
+   ============================================================ */
+
+/* ---------- gerçek kitaplığı koru ---------- */
+const gercekAc = indexedDB.open.bind(indexedDB);
+indexedDB.open = function (ad, surum) {
+  return gercekAc(ad === 'kitaplik' ? 'kitaplik_deneme' : ad, surum);
+};
+
+/* ---------- sahte sunucu ---------- */
+const S = {
+  acik: true,
+  kullanicilar: {},        /* sub → {id, eposta, ad, resim} */
+  oturum: null,            /* {kullaniciId, csrf} */
+  kitaplar: {},            /* kullaniciId → {clientId → kitap} */
+  icerikler: {},           /* kullaniciId → {clientId → icerik} */
+  dosyalar: {},            /* dosyaId → {kullaniciId, kitapId, tur, ref, blob} */
+  sayac: 0,
+  gunluk: []
+};
+
+function yeniId(on) { return on + '-' + (++S.sayac); }
+function csrfCerezYaz(deger) { document.cookie = 'kitaplik_csrf=' + deger + '; path=/'; }
+function csrfCerezSil() { document.cookie = 'kitaplik_csrf=; path=/; max-age=0'; }
+
+function yanit(veri, durum) {
+  return Promise.resolve(new Response(JSON.stringify(veri), {
+    status: durum || 200,
+    headers: { 'content-type': 'application/json' }
+  }));
+}
+function hataYanit(durum, kod, mesaj) {
+  return yanit({ hata: { kod: kod, mesaj: mesaj } }, durum);
+}
+
+/* Oturum ve CSRF denetimi — gerçek sunucudaki sırayla aynı. */
+function girisDenetle() {
+  return S.oturum ? S.oturum : null;
+}
+function csrfDenetle(istek) {
+  if (!S.oturum) return true;                       /* giriş isteği */
+  const b = istek.baslik['x-csrf-token'];
+  return b && b === S.oturum.csrf;
+}
+
+const gercekFetch = window.fetch.bind(window);
+window.fetch = function (girdi, ayar) {
+  ayar = ayar || {};
+  const url = new URL(typeof girdi === 'string' ? girdi : girdi.url, location.href);
+  const yol = url.pathname;
+  /* API dışındaki her şey (index.html, js/*.js) gerçek sunucudan gelir. */
+  if (yol.indexOf('/api/') !== 0) return gercekFetch(girdi, ayar);
+
+  const yontem = (ayar.method || 'GET').toUpperCase();
+  const baslik = {};
+  Object.keys(ayar.headers || {}).forEach(a => { baslik[a.toLowerCase()] = ayar.headers[a]; });
+  const istek = { yol, yontem, baslik, govde: ayar.body, sorgu: url.searchParams };
+
+  S.gunluk.push(yontem + ' ' + yol);
+
+  if (!S.acik) return Promise.reject(new TypeError('Failed to fetch'));
+  if (yontem !== 'GET' && !csrfDenetle(istek)) return hataYanit(403, 'csrf', 'CSRF jetonu eşleşmedi');
+
+  try { return yonlendir(istek); }
+  catch (h) { return hataYanit(500, 'sunucu_hatasi', String(h && h.message)); }
+};
+console.log('[deneme] sahte sunucu kuruldu');
+</script>
+<script>
+function yonlendir(i) {
+  const y = i.yol;
+
+  if (y === '/api/yapilandirma') {
+    return yanit({ googleIstemciKimligi: 'deneme.apps.googleusercontent.com', oturumGun: 30, enFazlaDosyaMb: 64 });
+  }
+  if (y === '/api/saglik') return yanit({ tamam: true, veritabani: true, zaman: Date.now() });
+
+  /* --- giriş --- */
+  if (y === '/api/auth/google' && i.yontem === 'POST') {
+    const g = JSON.parse(i.govde || '{}');
+    /* Gerçek sunucu jetonu Google'ın anahtarıyla doğrular. Burada jeton
+       "sahte:<sub>:<eposta>:<ad>" biçiminde; imza doğrulaması taklit edilmez,
+       taklit edilen şey SONUCU: kimlik yalnız sunucunun çözdüğü değerden gelir. */
+    const p = String(g.credential || '').split(':');
+    if (p[0] !== 'sahte') return hataYanit(401, 'gecersiz_jeton', 'Google girişi doğrulanamadı.');
+    const sub = p[1];
+
+    let yeniMi = false;
+    if (!S.kullanicilar[sub]) {
+      S.kullanicilar[sub] = { id: yeniId('u'), eposta: p[2] || (sub + '@ornek.com'), ad: p[3] || sub, resim: null };
+      yeniMi = true;
+    }
+    const k = S.kullanicilar[sub];
+    /* her girişte yeni oturum + yeni csrf → oturum sabitleme kapalı */
+    S.oturum = { kullaniciId: k.id, csrf: yeniId('csrf') };
+    csrfCerezYaz(S.oturum.csrf);
+    return yanit({ kullanici: k, yeniMi: yeniMi, ayniEpostaBaskaHesap: false });
+  }
+
+  if (y === '/api/auth/cikis' && i.yontem === 'POST') {
+    S.oturum = null; csrfCerezSil();
+    return yanit({ tamam: true });
+  }
+
+  /* --- buradan sonrası giriş ister --- */
+  const o = girisDenetle();
+  if (!o) return hataYanit(401, 'yetkisiz', 'Bu işlem için giriş yapman gerekiyor.');
+  const uid = o.kullaniciId;
+  S.kitaplar[uid] = S.kitaplar[uid] || {};
+  S.icerikler[uid] = S.icerikler[uid] || {};
+
+  if (y === '/api/me') {
+    const k = Object.values(S.kullanicilar).find(x => x.id === uid);
+    return yanit({ kullanici: k });
+  }
+
+  if (y === '/api/books' && i.yontem === 'GET') {
+    return yanit({ kitaplar: Object.values(S.kitaplar[uid]), sunucuZamani: Date.now() });
+  }
+  if (y === '/api/books' && i.yontem === 'POST') return kitapYaz(uid, JSON.parse(i.govde || '{}'), null);
+
+  let e = y.match(/^\/api\/books\/([^/]+)$/);
+  if (e) {
+    const cid = decodeURIComponent(e[1]);
+    if (i.yontem === 'PUT') return kitapYaz(uid, JSON.parse(i.govde || '{}'), cid);
+    if (i.yontem === 'GET') {
+      const k = S.kitaplar[uid][cid];
+      return k ? yanit({ kitap: k }) : hataYanit(404, 'bulunamadi', 'Aradığın kayıt bulunamadı.');
+    }
+    if (i.yontem === 'DELETE') {
+      if (!S.kitaplar[uid][cid]) return hataYanit(404, 'bulunamadi', 'Aradığın kayıt bulunamadı.');
+      delete S.kitaplar[uid][cid];
+      return yanit({ tamam: true });
+    }
+  }
+
+  e = y.match(/^\/api\/books\/([^/]+)\/icerik$/);
+  if (e) {
+    const ic = S.icerikler[uid][decodeURIComponent(e[1])];
+    return ic ? yanit({ icerik: ic }) : hataYanit(404, 'bulunamadi', 'İçerik yok');
+  }
+
+  e = y.match(/^\/api\/books\/([^/]+)\/dosyalar$/);
+  if (e) {
+    const cid = decodeURIComponent(e[1]);
+    if (i.yontem === 'GET') {
+      const liste = Object.keys(S.dosyalar)
+        .filter(id => S.dosyalar[id].kullaniciId === uid && S.dosyalar[id].kitapId === cid)
+        .map(id => ({ id: id, tur: S.dosyalar[id].tur, mime: S.dosyalar[id].blob.type,
+                      bayt: S.dosyalar[id].blob.size, ref: S.dosyalar[id].ref }));
+      return yanit({ dosyalar: liste });
+    }
+    if (i.yontem === 'POST') {
+      if (!S.kitaplar[uid][cid]) return hataYanit(404, 'bulunamadi', 'Kitap bulunamadı');
+      const f = i.govde;                       /* FormData */
+      const id = yeniId('f');
+      S.dosyalar[id] = {
+        kullaniciId: uid, kitapId: cid,
+        tur: f.get('tur'), ref: f.get('ref') || null, blob: f.get('dosya')
+      };
+      return yanit({ dosya: { id: id, tur: S.dosyalar[id].tur, mime: '', bayt: 0, ref: S.dosyalar[id].ref } });
+    }
+  }
+
+  e = y.match(/^\/api\/files\/([^/]+)$/);
+  if (e) {
+    const d = S.dosyalar[e[1]];
+    /* Sahiplik denetimi: başka kullanıcının dosyası 404 döner. */
+    if (!d || d.kullaniciId !== uid) return hataYanit(404, 'bulunamadi', 'Dosya yok');
+    return Promise.resolve(new Response(d.blob, { status: 200, headers: { 'content-type': d.blob.type } }));
+  }
+
+  if (y === '/api/senk/durum') return yanit({ silinenler: [], sunucuZamani: Date.now() });
+
+  return hataYanit(404, 'bulunamadi', 'Böyle bir adres yok.');
+}
+
+function kitapYaz(uid, govde, cid) {
+  const k = govde.kitap || govde;
+  const id = cid || k.id;
+  const eski = S.kitaplar[uid][id];
+  const kayit = Object.assign({}, k, {
+    id: id, sunucuId: (eski && eski.sunucuId) || yeniId('b'),
+    surum: ((eski && eski.surum) || 0) + 1,
+    olusturma: (eski && eski.olusturma) || Date.now(),
+    guncelleme: Date.now()
+  });
+  delete kayit.sahip;
+  S.kitaplar[uid][id] = kayit;
+  if (govde.icerik) S.icerikler[uid][id] = govde.icerik;
+  return yanit({ kitap: kayit });
+}
+</script>
+<script>
+/* ---------- sahte Google Identity Services ---------- */
+let gisGeriCagri = null;
+window.google = {
+  accounts: {
+    id: {
+      initialize: function (ayar) { gisGeriCagri = ayar.callback; },
+      renderButton: function (yuva) {
+        yuva.innerHTML = '<div class="sahte-gis">Google ile devam et</div>';
+      },
+      prompt: function () { /* One Tap: kendiliğinden giriş yapmıyoruz */ },
+      disableAutoSelect: function () {}
+    }
+  }
+};
+/* Betik zaten var sayılsın diye hesap.js'in yükleyicisi tetiklenmez. */
+
+/* ---------- raporlama ---------- */
+const oncekiDepo = {};
+const cikti = document.getElementById('cikti');
+let gecen = 0, kalan = 0;
+function yazSatir(sinif, metin) {
+  const p = document.createElement('pre');
+  p.className = sinif; p.textContent = metin; cikti.appendChild(p);
+}
+function dogru(kosul, ad, ek) {
+  if (kosul) { gecen++; yazSatir('ok', 'OK  ' + ad); }
+  else { kalan++; yazSatir('hata', 'X   ' + ad + (ek ? '  → ' + ek : '')); }
+}
+const bekle = ms => new Promise(c => setTimeout(c, ms));
+/* Arka plandaki sekmede setTimeout kısılabildiği için süreye değil
+   KOŞULA bekliyoruz; testin zamanlamaya bağlı sallanması böyle biter. */
+async function kosulBekle(f, enFazlaMs, ad) {
+  const bitis = Date.now() + (enFazlaMs || 8000);
+  while (Date.now() < bitis) {
+    try { if (await f()) return true; } catch (h) {}
+    await bekle(120);
+  }
+  return false;
+}
+
+/* ---------- uygulamayı kur ---------- */
+async function uygulamayiYukle() {
+  const html = await (await fetch('../index.html', { cache: 'no-store' })).text();
+  const belge = new DOMParser().parseFromString(html, 'text/html');
+
+  /* Gövdeyi gizli sahneye taşı (betikler hariç). */
+  belge.querySelectorAll('script').forEach(s => s.remove());
+  document.getElementById('sahne').innerHTML = belge.body.innerHTML;
+
+  /* Ayarlar: ölçüm/animasyon gürültüsü olmasın. */
+  ['kitaplik.ayar','kitaplik.hesap','kitaplik.bekleyen','kitaplik.api'].forEach(function (a) { oncekiDepo[a] = localStorage.getItem(a); });
+  localStorage.setItem('kitaplik.ayar', JSON.stringify({ hareket: false }));
+  localStorage.removeItem('kitaplik.hesap');
+  localStorage.removeItem('kitaplik.bekleyen');
+
+  const sira = ['ui.js','ayarlar.js','store.js','api.js','senk.js','metin.js','gorsel.js',
+    'sayfagorsel.js','yazibicim.js','pdfyaz.js','ogren.js','hesap.js','pdfyukle.js','inceleme.js','book3d.js',
+    'shelf.js','ekle.js','reader.js','writer.js','app.js'];
+
+  for (const ad of sira) {
+    await new Promise((coz, red) => {
+      const s = document.createElement('script');
+      s.src = '../js/' + ad;
+      s.onload = coz;
+      s.onerror = () => red(new Error(ad + ' yüklenemedi'));
+      document.head.appendChild(s);
+    });
+  }
+  await bekle(300);
+}
+
+/* Sahte Google girişini tetikler. */
+function girisYap(sub, eposta, ad) {
+  return KT.hesap.girisDugmesi(document.createElement('div')).catch(() => {}).then(() => {
+    if (!gisGeriCagri) throw new Error('GIS geri çağrısı kurulmadı');
+    return gisGeriCagri({ credential: ['sahte', sub, eposta, ad].join(':') });
+  });
+}
+
+async function testDbSil() {
+  /* store.js bağlantıyı açık tuttuğu için silme "blocked" durumuna
+     düşebilir; temizlik takılmasın diye süre sınırı koyuyoruz. */
+  return Promise.race([
+    new Promise(c => {
+      const r = indexedDB.deleteDatabase('kitaplik_deneme');
+      r.onsuccess = r.onerror = r.onblocked = () => c('silindi');
+    }),
+    bekle(1500).then(() => 'zaman aşımı')
+  ]);
+}
+
+async function kitapEkle(id, ad) {
+  return KT.depo.kaydet({ id: id, ad: ad, yazar: 'Deneme', tur: 'yazma', icerik: 'metin',
+    sayfaSayisi: 2, oran: .707, yogunluk: 10, harf: 100, renk: '#334', kapakTipi: 'duz', okunanSayfa: 1 })
+    .then(() => KT.depo.metinYaz(id, ['birinci sayfa', 'ikinci sayfa'], {}));
+}
+</script>
+<script>
+(async function () {
+  try {
+    await testDbSil();
+    await uygulamayiYukle();
+
+    /* ---------- 1) Girişten ÖNCE var olan kitaplar ---------- */
+    yazSatir('bilgi', '--- 5. senaryo: giriş öncesi kitaplar ---');
+    await kitapEkle('yerel-1', 'Cihazdaki Kitap 1');
+    await kitapEkle('yerel-2', 'Cihazdaki Kitap 2');
+    let hepsi = await KT.depo.tumKitaplar();
+    dogru(hepsi.length === 2, 'Giriş yapılmadan 2 kitap oluşturuldu', 'bulunan: ' + hepsi.length);
+    dogru(hepsi.every(k => !k.sahip), 'Kitaplar hiçbir hesaba bağlı değil');
+
+    let gorunen = await KT.depo.gorunenKitaplar(null);
+    dogru(gorunen.length === 2, 'Giriş yokken ikisi de rafta görünüyor');
+
+    /* ---------- 7) Yetkisiz API erişimi ---------- */
+    yazSatir('bilgi', '--- 7. senaryo: yetkisiz erişim ---');
+    let kod = null;
+    await KT.api.al('/api/books').catch(h => { kod = h.kod + '/' + h.durum; });
+    dogru(kod === 'yetkisiz/401', 'Girişsiz /api/books → 401 yetkisiz', 'gelen: ' + kod);
+
+    /* ---------- 1) Yeni kullanıcı girişi ---------- */
+    yazSatir('bilgi', '--- 1. senaryo: yeni kullanıcı ---');
+    /* Aktarım sorusu kipi açar; testte otomatik "Evet" diyoruz. */
+    const gercekOnay = KT.onay;
+    let sorulanBaslik = null;
+    KT.onay = function (baslik) { sorulanBaslik = baslik; return Promise.resolve(true); };
+
+    await girisYap('sub-A', 'ayse@ornek.com', 'Ayşe');
+    await bekle(400);
+    dogru(!!KT.hesap.kullaniciId(), 'Giriş sonrası kullanıcı kimliği var');
+    const kullaniciA = KT.hesap.kullaniciId();
+    dogru(/Bu cihazda 2 kitap bulundu/.test(sorulanBaslik || ''), 'Cihazdaki kitaplar için aktarım soruldu', sorulanBaslik);
+
+    /* ---------- 6) Aktarım doğru sahibe ---------- */
+    yazSatir('bilgi', '--- 6. senaryo: aktarım ---');
+    hepsi = await KT.depo.tumKitaplar();
+    dogru(hepsi.every(k => k.sahip === kullaniciA), 'İki kitap da hesaba bağlandı');
+    dogru(Object.keys(S.kitaplar[kullaniciA] || {}).length === 2, 'Sunucuda kullanıcının 2 kitabı var',
+      JSON.stringify(Object.keys(S.kitaplar[kullaniciA] || {})));
+    dogru(!!(S.icerikler[kullaniciA] && S.icerikler[kullaniciA]['yerel-1'].sayfalar.length === 2),
+      'Sayfa metinleri de sunucuya gitti');
+
+    /* ---------- 10) PDF doğru kullanıcıya ---------- */
+    yazSatir('bilgi', '--- 10. senaryo: PDF sahipliği ---');
+    const sahtePdf = new Blob([new Uint8Array([37, 80, 68, 70, 45, 49, 46, 52])], { type: 'application/pdf' });
+    await KT.depo.dosyaYaz('yerel-1', { pdf: sahtePdf });
+    await KT.senk.gonder('yerel-1');
+    await bekle(200);
+    const pdfler = Object.values(S.dosyalar).filter(d => d.tur === 'pdf');
+    dogru(pdfler.length === 1 && pdfler[0].kullaniciId === kullaniciA && pdfler[0].kitapId === 'yerel-1',
+      'PDF doğru kullanıcı ve kitap altında saklandı', JSON.stringify(pdfler.map(p => p.kullaniciId)));
+
+    /* ---------- 9) Sayfa yenileme ---------- */
+    yazSatir('bilgi', '--- 9. senaryo: sayfa yenileme ---');
+    KT.hesap.durum().kullanici = null;          /* bellek sıfırlanmış gibi */
+    await KT.hesap.otomatikGiris();
+    await bekle(300);
+    dogru(KT.hesap.kullaniciId() === kullaniciA, 'Yenilemeden sonra oturum geri geldi');
+
+    /* ---------- 2) Aynı hesapla tekrar giriş ---------- */
+    yazSatir('bilgi', '--- 2. senaryo: aynı hesapla tekrar giriş ---');
+    const oncekiOturum = S.oturum.csrf;
+    await girisYap('sub-A', 'ayse@ornek.com', 'Ayşe');
+    await bekle(300);
+    dogru(KT.hesap.kullaniciId() === kullaniciA, 'Aynı hesap, aynı kullanıcı kimliği (yeni hesap açılmadı)');
+    dogru(Object.keys(S.kullanicilar).length === 1, 'Sunucuda tek kullanıcı var');
+    dogru(S.oturum.csrf !== oncekiOturum, 'Her girişte yeni oturum jetonu üretildi');
+
+    /* ---------- 3) Çıkış ---------- */
+    yazSatir('bilgi', '--- 3. senaryo: çıkış ---');
+    await KT.hesap.cikisYap(true);
+    await bekle(150);
+    dogru(!KT.hesap.kullaniciId(), 'Çıkıştan sonra kullanıcı yok');
+    dogru(S.oturum === null, 'Oturum sunucuda gerçekten silindi');
+    kod = null;
+    await KT.api.al('/api/me').catch(h => { kod = h.kod; });
+    dogru(kod === 'yetkisiz', 'Çıkıştan sonra /api/me → 401');
+    hepsi = await KT.depo.tumKitaplar();
+    dogru(hepsi.length === 2, 'Çıkış YEREL KİTAPLARI SİLMEDİ', 'kalan: ' + hepsi.length);
+    gorunen = await KT.depo.gorunenKitaplar(null);
+    dogru(gorunen.length === 0, 'Çıkıştan sonra hesabın kitapları rafta görünmüyor', 'görünen: ' + gorunen.length);
+
+    /* ---------- 4) İkinci hesap ---------- */
+    yazSatir('bilgi', '--- 4. senaryo: ikinci hesap ---');
+    sorulanBaslik = null;
+    await girisYap('sub-B', 'mehmet@ornek.com', 'Mehmet');
+    await bekle(400);
+    const kullaniciB = KT.hesap.kullaniciId();
+    dogru(kullaniciB && kullaniciB !== kullaniciA, 'İkinci hesap ayrı bir kullanıcı');
+    dogru(sorulanBaslik === null, 'Başka hesabın kitapları için aktarım SORULMADI');
+    gorunen = await KT.depo.gorunenKitaplar(kullaniciB);
+    dogru(gorunen.length === 0, 'B kullanıcısı A\u0027nın kitaplarını görmüyor', 'görünen: ' + gorunen.length);
+    const bKitap = await KT.api.al('/api/books');
+    dogru((bKitap.kitaplar || []).length === 0, 'Sunucu da B\u0027ye A\u0027nın kitaplarını vermiyor');
+
+    /* B kendi kitabını eklesin, A\u0027nınkine karışmasın */
+    await kitapEkle('b-1', 'Mehmet\u0027in Kitabı');
+    await kosulBekle(() => S.kitaplar[kullaniciB] && S.kitaplar[kullaniciB]["b-1"], 9000);
+    dogru(!!(S.kitaplar[kullaniciB] && S.kitaplar[kullaniciB]['b-1']), 'B\u0027nin kitabı kendi hesabına yazıldı');
+    dogru(!(S.kitaplar[kullaniciA] && S.kitaplar[kullaniciA]['b-1']), 'B\u0027nin kitabı A\u0027nın hesabına KARIŞMADI');
+
+    /* Başka kullanıcının dosyasına erişim */
+    const aPdfId = Object.keys(S.dosyalar).find(id => S.dosyalar[id].kullaniciId === kullaniciA);
+    kod = null;
+    await KT.api.al('/api/files/' + aPdfId, { ham: true }).catch(h => { kod = h.durum; });
+    dogru(kod === 404, 'B, A\u0027nın PDF\u0027ine erişemiyor (404)', 'gelen: ' + kod);
+
+    /* ---------- 8) Çevrimdışı ---------- */
+    yazSatir('bilgi', '--- 8. senaryo: çevrimdışı ---');
+    S.acik = false;
+    let okundu = null;
+    try { okundu = await KT.depo.icerik('b-1'); } catch (h) { okundu = null; }
+    dogru(!!(okundu && okundu.sayfalar && okundu.sayfalar.length === 2), 'Sunucu kapalıyken kitap okunabiliyor');
+    gorunen = await KT.depo.gorunenKitaplar(kullaniciB);
+    dogru(gorunen.length === 1, 'Sunucu kapalıyken raf açılıyor');
+
+    await kitapEkle('b-2', 'Çevrimdışı Yazılan');
+    await kosulBekle(() => KT.senk.bekleyenler().indexOf("b-2") >= 0, 9000);
+    dogru(KT.senk.bekleyenler().indexOf('b-2') >= 0, 'Çevrimdışı yazılan kitap kuyruğa alındı',
+      JSON.stringify(KT.senk.bekleyenler()));
+    dogru(!(S.kitaplar[kullaniciB] && S.kitaplar[kullaniciB]['b-2']), 'Kitap henüz sunucuya gitmedi (beklenen)');
+
+    S.acik = true;
+    await KT.senk.kuyrugaBak();
+    await bekle(400);
+    dogru(!!(S.kitaplar[kullaniciB] && S.kitaplar[kullaniciB]['b-2']),
+      'Bağlantı gelince bekleyen kitap gönderildi');
+    dogru(KT.senk.bekleyenler().length === 0, 'Kuyruk boşaldı');
+
+    /* ---------- ek: başka cihazdan indirme ---------- */
+    yazSatir('bilgi', '--- ek: başka bilgisayarda aynı hesap ---');
+    await testDbSil();
+    /* Yeni "cihaz": yerel veritabanı boş, hesap aynı */
+    location.hash = '';
+    const inen = await KT.senk.cek();
+    dogru(inen.inen >= 2, 'Boş cihaza hesaptaki kitaplar indi', JSON.stringify(inen));
+
+    KT.onay = gercekOnay;
+  } catch (h) {
+    kalan++;
+    yazSatir('hata', 'ÇÖKME: ' + (h && h.stack || h));
+  }
+
+  /* ---------- temizlik ----------
+     Deneme, gerçek uygulamanın kullandığı köken üzerinde çalışıyor.
+     Bıraktığı hiçbir iz kalmasın: deneme veritabanı silinir, localStorage
+     anahtarları test öncesindeki değerlerine döner. */
+  try {
+    await testDbSil();
+    Object.keys(oncekiDepo).forEach(function (a) {
+      if (oncekiDepo[a] === null) localStorage.removeItem(a);
+      else localStorage.setItem(a, oncekiDepo[a]);
+    });
+    document.cookie = 'kitaplik_csrf=; path=/; max-age=0';
+    yazSatir('bilgi', '--- temizlendi: deneme veritabanı ve ayarlar geri alındı ---');
+  } catch (h) {
+    yazSatir('hata', 'Temizlik yapılamadı: ' + h.message);
+  }
+
+  const ust = document.getElementById('ust');
+  ust.textContent = kalan ? (kalan + ' başarısız / ' + (gecen + kalan) + ' denetim')
+                          : ('Hepsi geçti · ' + gecen + ' denetim');
+  ust.className = kalan ? 'hata' : 'ok';
+  window.__sonuc = { gecen, kalan };
+})();
+</script>
+</body>
+</html>

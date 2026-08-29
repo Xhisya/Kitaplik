@@ -1,0 +1,292 @@
+<!doctype html>
+<html lang="tr" data-ekran="raf">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Kitaplık · 3B Kütüphane</title>
+<meta name="description" content="PDF'lerinizi 3 boyutlu kitaplara dönüştürün, rafa dizin, sayfa çevirerek okuyun ve kendi kitabınızı yazın.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23282B4A'/%3E%3Cpath d='M9 8h9a4 4 0 0 1 4 4v13a3 3 0 0 0-3-3H9z' fill='%23EEEBDA'/%3E%3Cpath d='M22 12a4 4 0 0 1 1-2.6V25a3 3 0 0 0-1-2.2z' fill='%23C6A15B'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="assets/fonts/fonts.css">
+<link rel="stylesheet" href="css/base.css">
+<link rel="stylesheet" href="css/ui.css">
+<link rel="stylesheet" href="css/book3d.css">
+<link rel="stylesheet" href="css/shelf.css">
+<link rel="stylesheet" href="css/reader.css">
+<link rel="stylesheet" href="css/writer.css">
+<link rel="stylesheet" href="css/tema.css">
+<script>
+  /* Tema ilk boyamadan önce uygulanır, yoksa varsayılan palet bir kare görünür. */
+  try {
+    var a = JSON.parse(localStorage.getItem('kitaplik.ayar') || '{}');
+    var k = document.documentElement;
+    k.dataset.tema = a.tema || 'gece';
+    k.dataset.isik = a.isik || 'yok';
+    if (a.hareket === false) k.setAttribute('data-motion', 'off');
+    if (a.vurgu) k.style.setProperty('--pirinc', a.vurgu);
+  } catch (h) {}
+</script>
+</head>
+<body>
+
+<!-- ========== simge deposu ========== -->
+<svg class="sr" aria-hidden="true">
+  <defs>
+    <symbol id="i-arti" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></symbol>
+    <symbol id="i-eksi" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M5 12h14"/></symbol>
+    <symbol id="i-lamba" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3a6 6 0 0 0-3.4 10.9c.5.4.9 1 .9 1.7v.4h5v-.4c0-.7.4-1.3.9-1.7A6 6 0 0 0 12 3z"/><path d="M10 19h4M10.5 21.5h3"/></symbol>
+    <symbol id="i-ay" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"><path d="M20 14.5A8.5 8.5 0 0 1 9.5 4a8.5 8.5 0 1 0 10.5 10.5z"/></symbol>
+    <symbol id="i-kisi" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"><circle cx="12" cy="8.5" r="3.8"/><path d="M4.5 20.5a7.5 7.5 0 0 1 15 0"/></symbol>
+    <symbol id="i-ayar" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"><circle cx="12" cy="12" r="3.2"/><path d="M19.4 14.5a1.6 1.6 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.6 1.6 0 0 0-2.7 1.1v.3a2 2 0 0 1-4 0v-.2a1.6 1.6 0 0 0-2.8-1.1l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.6 1.6 0 0 0-1.1-2.7h-.3a2 2 0 0 1 0-4h.2A1.6 1.6 0 0 0 4.6 7.7l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.6 1.6 0 0 0 2.7-1.1V3.5a2 2 0 0 1 4 0v.2a1.6 1.6 0 0 0 2.7 1.1l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.6 1.6 0 0 0 1.1 2.7h.3a2 2 0 0 1 0 4h-.2a1.6 1.6 0 0 0-1.4 1z"/></symbol>
+    <symbol id="i-ara" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></symbol>
+    <symbol id="i-kapat" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"/></symbol>
+    <symbol id="i-sol" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></symbol>
+    <symbol id="i-sag" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M9 5l7 7-7 7"/></symbol>
+    <symbol id="i-kitap" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"><path d="M4 4h9a3 3 0 0 1 3 3v13a2.5 2.5 0 0 0-2.5-2.5H4z"/><path d="M20 4.6A3 3 0 0 0 16 7.4v13a2.5 2.5 0 0 1 2.5-2.5H20z"/></symbol>
+    <symbol id="i-oku" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"><path d="M12 6.5S9.5 4 4 4v14c5.5 0 8 2.5 8 2.5s2.5-2.5 8-2.5V4c-5.5 0-8 2.5-8 2.5z"/><path d="M12 6.5v14"/></symbol>
+    <symbol id="i-kalem" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"><path d="M4 20l.9-3.6L15.4 5.9a2 2 0 0 1 2.8 0l.9.9a2 2 0 0 1 0 2.8L8.6 20.1z"/><path d="m14 7.4 2.6 2.6"/></symbol>
+    <symbol id="i-yukle" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 16V4m0 0L7.5 8.5M12 4l4.5 4.5"/><path d="M4 15v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3"/></symbol>
+    <symbol id="i-resim" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2.5"/><circle cx="8.5" cy="9.5" r="1.6"/><path d="m4 17 5-4.5 4 3.5 3-2.5 4 3.5"/></symbol>
+    <symbol id="i-cop" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M9.5 7V5h5v2M6.5 7l1 12.5a1.5 1.5 0 0 0 1.5 1.4h6a1.5 1.5 0 0 0 1.5-1.4L17.5 7"/></symbol>
+    <symbol id="i-el" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M7 11V6.5a1.5 1.5 0 0 1 3 0V11m0-1V5a1.5 1.5 0 0 1 3 0v5m0-.5V6a1.5 1.5 0 0 1 3 0v6m0-3.5a1.5 1.5 0 0 1 3 0V15a6 6 0 0 1-6 6h-1.4a5 5 0 0 1-3.9-1.9L5 15.6a1.6 1.6 0 0 1 2.4-2.1L9 15"/></symbol>
+    <symbol id="i-kaydet" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"><path d="M5 5.5A1.5 1.5 0 0 1 6.5 4h9L20 8.5v10a1.5 1.5 0 0 1-1.5 1.5h-12A1.5 1.5 0 0 1 5 18.5z"/><path d="M8.5 4v5h7M8.5 20v-5h7v5"/></symbol>
+    <symbol id="i-onay" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12.5 4.5 4.5L19 7"/></symbol>
+    <symbol id="i-uyari" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M12 4.5 21 19.5H3z" stroke-linejoin="round"/><path d="M12 10v4M12 17h.01"/></symbol>
+    <symbol id="i-geri" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M20 12H4m0 0 6-6m-6 6 6 6"/></symbol>
+    <symbol id="i-sayfaekle" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h6"/><path d="M14 3l5 5v3"/><path d="M18 14v6m-3-3h6"/></symbol>
+    <symbol id="i-buyut" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M9 4H4v5M15 4h5v5M9 20H4v-5M15 20h5v-5"/></symbol>
+  </defs>
+</svg>
+
+<!-- ========== zemin ========== -->
+<div class="zemin" aria-hidden="true">
+  <div class="zemin__isik"></div>
+  <div class="zemin__doku"></div>
+  <div class="zemin__vinyet"></div>
+</div>
+
+<!-- ========== üst bar ========== -->
+<header class="ustbar">
+  <a class="marka" href="#raf" data-git="raf">
+    <svg class="marka__im" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" aria-hidden="true">
+      <path d="M4 4h8a3 3 0 0 1 3 3v13a2.5 2.5 0 0 0-2.5-2.5H4z"/>
+      <path d="M20 4.6A3 3 0 0 0 15 7v13a2.5 2.5 0 0 1 2.5-2.5H20z"/>
+    </svg>
+    <span class="marka__ad">Kitap<em>lık</em></span>
+  </a>
+
+  <label class="ustbar__ara">
+    <svg aria-hidden="true"><use href="#i-ara"/></svg>
+    <input type="search" id="araKutusu" placeholder="Kitaplığında ara…" aria-label="Kitaplarda ara" autocomplete="off">
+  </label>
+
+  <button class="ikon-dugme" id="btnHesap" title="Hesap" aria-label="Hesap">
+    <svg aria-hidden="true"><use href="#i-kisi"/></svg>
+  </button>
+
+  <button class="ikon-dugme" id="btnAyarlar" title="Ayarlar" aria-label="Ayarlar">
+    <svg aria-hidden="true"><use href="#i-ayar"/></svg>
+  </button>
+
+  <button class="dugme dugme--birincil" id="btnYeni">
+    <svg aria-hidden="true"><use href="#i-arti"/></svg>
+    <span class="ustbar__etiket">Kitap Ekle</span>
+  </button>
+</header>
+
+<!-- ========== sahne ========== -->
+<main id="sahne">
+
+  <!-- ---------- RAF ---------- -->
+  <section class="ekran aktif" data-ad="raf" aria-label="Kitaplığım">
+    <div class="raf-ust">
+      <div class="raf-ust__sol">
+        <span class="uststart">Kişisel Koleksiyon</span>
+        <h1>Kitap<em>lığım</em></h1>
+        <p class="raf-ust__alt">
+          PDF'ini bırak, sistem sayfa sayısı kadar kalınlıkta üç boyutlu bir kitap dokusun.
+          İstersen boş bir cilt aç ve kendi kitabını sayfa sayfa yaz.
+        </p>
+        <div class="raf-ust__sayac" id="sayaclar"></div>
+      </div>
+      <div class="raf-ust__araclar">
+        <div class="suzgec" id="suzgec">
+          <button class="secim__ogesi" data-suzgec="hepsi" aria-pressed="true">Tümü</button>
+          <button class="secim__ogesi" data-suzgec="pdf" aria-pressed="false">Aktarılan</button>
+          <button class="secim__ogesi" data-suzgec="yazma" aria-pressed="false">Yazdıklarım</button>
+        </div>
+        <div class="suzgec suzgec--sira" id="sira" role="group" aria-label="Sıralama">
+          <button class="secim__ogesi" data-sira="elle" aria-pressed="true"
+                  title="Kendi dizdiğin sıra — kitabı basılı tutup sürükleyerek değiştir">Elle</button>
+          <button class="secim__ogesi" data-sira="ad" aria-pressed="false" title="Ada göre (A→Z)">Ada göre</button>
+          <button class="secim__ogesi" data-sira="renk" aria-pressed="false" title="Renk skalasına göre">Renge göre</button>
+          <button class="secim__ogesi" data-sira="boyut" aria-pressed="false" title="Kalından inceye">Boyuta göre</button>
+        </div>
+      </div>
+    </div>
+
+    <div id="raflar"></div>
+  </section>
+
+  <!-- ---------- KİTAP SAHNESİ ---------- -->
+  <section class="ekran" data-ad="detay" aria-label="Kitap sahnesi">
+    <div class="detay">
+      <div class="detay__sahne" id="detaySahne">
+        <div id="detayKitap"></div>
+        <div class="detay__ipucu">
+          <svg aria-hidden="true"><use href="#i-el"/></svg>
+          Döndürmek için sürükle · Açmak için tıkla
+        </div>
+      </div>
+      <div class="detay__bilgi" id="detayBilgi"></div>
+    </div>
+  </section>
+
+  <!-- ---------- OKUMA ---------- -->
+  <section class="ekran" data-ad="okuma" aria-label="Okuma ekranı">
+    <div class="okuma">
+      <header class="okuma__bar">
+        <button class="dugme dugme--hayalet dugme--kucuk" data-git="detay">
+          <svg aria-hidden="true"><use href="#i-geri"/></svg> Kapat
+        </button>
+        <div class="okuma__ad" id="okumaAd"></div>
+        <div class="okuma__araclar">
+          <button class="ikon-dugme" id="btnYakinEksi" title="Uzaklaştır (−)" aria-label="Uzaklaştır">
+            <svg aria-hidden="true"><use href="#i-eksi"/></svg>
+          </button>
+          <span class="okuma__yakinlik" id="okumaYakinlik">%100</span>
+          <button class="ikon-dugme" id="btnYakinArti" title="Yakınlaştır (+)" aria-label="Yakınlaştır">
+            <svg aria-hidden="true"><use href="#i-arti"/></svg>
+          </button>
+          <button class="ikon-dugme" id="btnYakinSifirla" title="Yakınlaştırmayı sıfırla (0)" aria-label="Yakınlaştırmayı sıfırla">
+            <svg aria-hidden="true"><use href="#i-geri"/></svg>
+          </button>
+          <button class="ikon-dugme" data-isik-dugme title="Okuma ışığı" aria-label="Okuma ışığı">
+            <svg aria-hidden="true"><use href="#i-lamba"/></svg>
+          </button>
+          <button class="ikon-dugme" id="btnTekSayfa" title="Tek / çift sayfa" aria-label="Tek veya çift sayfa görünümü">
+            <svg aria-hidden="true"><use href="#i-kitap"/></svg>
+          </button>
+          <button class="ikon-dugme" id="btnTamEkran" title="Tam ekran" aria-label="Tam ekran">
+            <svg aria-hidden="true"><use href="#i-buyut"/></svg>
+          </button>
+        </div>
+      </header>
+
+      <div class="okuma__sahne" id="okumaSahne">
+        <button class="okuma__ok okuma__ok--geri" id="okGeri" aria-label="Önceki sayfa">
+          <svg aria-hidden="true"><use href="#i-sol"/></svg>
+        </button>
+        <div class="acik-kitap" id="acikKitap">
+          <div class="sayfa ak__sol"><div class="sayfa__ic"></div><div class="sayfa__no"></div></div>
+          <div class="sayfa ak__sag"><div class="sayfa__ic"></div><div class="sayfa__no"></div></div>
+          <div class="ak__dusen" id="dusenGolge"></div>
+          <!-- Tek parça yaprak: dönerken iki yüzü ışığa göre kararıp aydınlanır.
+               Kâğıdı bükmek için panellere bölünüyordu; her çevirmede sayfanın
+               iki kopyası dizildiği için akıcılığa değmiyordu. -->
+          <div class="ak__yaprak" id="yaprak">
+            <div class="sayfa yaprak__on">
+              <div class="sayfa__ic"></div><div class="sayfa__no"></div><div class="yaprak__isik"></div>
+            </div>
+            <div class="sayfa yaprak__arka">
+              <div class="sayfa__ic"></div><div class="sayfa__no"></div><div class="yaprak__isik"></div>
+            </div>
+          </div>
+        </div>
+        <button class="okuma__ok okuma__ok--ileri" id="okIleri" aria-label="Sonraki sayfa">
+          <svg aria-hidden="true"><use href="#i-sag"/></svg>
+        </button>
+      </div>
+
+      <footer class="okuma__alt">
+        <span class="okuma__sayac" id="okumaSayac">— / —</span>
+        <input type="range" class="okuma__kaydirac" id="okumaKaydirac" min="0" max="0" value="0" aria-label="Sayfa seç">
+      </footer>
+    </div>
+  </section>
+
+  <!-- ---------- YAZMA ---------- -->
+  <section class="ekran" data-ad="yazma" aria-label="Yazma ekranı">
+    <div class="yazma">
+      <header class="yazma__bar">
+        <button class="dugme dugme--hayalet dugme--kucuk" id="yazmaCik">
+          <svg aria-hidden="true"><use href="#i-geri"/></svg> Kaydet &amp; çık
+        </button>
+        <input class="yazma__ad" id="yazmaAd" placeholder="Kitabının adı" aria-label="Kitap adı">
+        <div class="okuma__araclar">
+          <button class="ikon-dugme" id="yzYakinEksi" title="Uzaklaştır (Ctrl −)" aria-label="Uzaklaştır">
+            <svg aria-hidden="true"><use href="#i-eksi"/></svg>
+          </button>
+          <span class="okuma__yakinlik" id="yazmaYakinlik">%100</span>
+          <button class="ikon-dugme" id="yzYakinArti" title="Yakınlaştır (Ctrl +)" aria-label="Yakınlaştır">
+            <svg aria-hidden="true"><use href="#i-arti"/></svg>
+          </button>
+          <button class="ikon-dugme" data-isik-dugme title="Okuma ışığı" aria-label="Okuma ışığı">
+            <svg aria-hidden="true"><use href="#i-lamba"/></svg>
+          </button>
+        </div>
+        <span class="yazma__durum" id="yazmaDurum">Hazır</span>
+      </header>
+
+      <div class="yazma__bicimKap" id="yazmaBicimKap">
+        <div class="yazma__bicim" id="yazmaBicim"></div>
+        <button class="bicim-tutamak" id="bicimTutamak" aria-expanded="true"
+                title="Biçim panelini aç / kapat (sürükleyebilirsin)"
+                aria-label="Biçim panelini aç veya kapat"><span></span></button>
+      </div>
+
+      <div class="yazma__sahne" id="yazmaSahne">
+        <div class="acik-kitap yazi-kitap" id="yaziKitap">
+          <div class="sayfa ak__sol" id="yazmaSol"><div class="sayfa__ic"></div><div class="sayfa__no"></div></div>
+          <div class="sayfa ak__sag sayfa--yazilir">
+            <textarea class="sayfa__yazac" id="yazac" placeholder="İlk cümlen…" spellcheck="false"></textarea>
+            <div class="sayfa__doluluk" id="doluluk"><i></i></div>
+            <div class="sayfa__no" id="yazmaSagNo"></div>
+          </div>
+        </div>
+      </div>
+
+      <footer class="yazma__alt">
+        <button class="ikon-dugme" id="yzGeri" aria-label="Önceki sayfa"><svg aria-hidden="true"><use href="#i-sol"/></svg></button>
+        <div class="yazma__sayfalar" id="yazmaSayfalar"></div>
+        <button class="ikon-dugme" id="yzIleri" aria-label="Sonraki sayfa"><svg aria-hidden="true"><use href="#i-sag"/></svg></button>
+        <button class="dugme dugme--kucuk" id="yzYeniSayfa">
+          <svg aria-hidden="true"><use href="#i-sayfaekle"/></svg> Yeni sayfa
+        </button>
+        <button class="dugme dugme--kucuk" id="yzKapak">
+          <svg aria-hidden="true"><use href="#i-resim"/></svg> Kapak
+        </button>
+        <span class="yazma__sayac" id="yazmaSayac"></span>
+      </footer>
+    </div>
+  </section>
+
+</main>
+
+<!-- ========== perde (kip pencereleri) ========== -->
+<div id="perde" role="dialog" aria-modal="true" aria-hidden="true"></div>
+
+<!-- ========== bildirimler ========== -->
+<div id="bildirim" aria-live="polite"></div>
+
+<script src="js/ui.js"></script>
+<script src="js/ayarlar.js"></script>
+<script src="js/store.js"></script>
+<script src="js/api.js"></script>
+<script src="js/senk.js"></script>
+<script src="js/metin.js"></script>
+<script src="js/gorsel.js"></script>
+<script src="js/sayfagorsel.js"></script>
+<script src="js/yazibicim.js"></script>
+<script src="js/pdfyaz.js"></script>
+<script src="js/ogren.js"></script>
+<script src="js/hesap.js"></script>
+<script src="js/pdfyukle.js"></script>
+<script src="js/inceleme.js"></script>
+<script src="js/book3d.js"></script>
+<script src="js/shelf.js"></script>
+<script src="js/ekle.js"></script>
+<script src="js/reader.js"></script>
+<script src="js/writer.js"></script>
+<script src="js/app.js"></script>
+</body>
+</html>

@@ -1,0 +1,18 @@
+# Sırlar — asla depoya girmez
+.env
+.env.*
+!.env.example
+
+# Bağımlılıklar ve üretilen dosyalar
+node_modules/
+server/node_modules/
+
+# Yüklenen dosyalar (yerel geliştirme deposu)
+server/storage/*
+!server/storage/.gitkeep
+
+# İşletim sistemi / düzenleyici
+Thumbs.db
+Desktop.ini
+.DS_Store
+*.log

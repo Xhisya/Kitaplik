@@ -1,0 +1,381 @@
+/* ============================================================
+   Kitaplık · arayüz temaları ve okuma ışığı
+   Her tema yalnız değişken devirir; bileşen kuralları aynı kalır.
+   ============================================================ */
+
+/* ---------- Gece Laciverti (varsayılan · Midnight Indigo) ---------- */
+html[data-tema="gece"] {
+  --lacivert-950: #14162A; --lacivert-900: #1B1D33; --lacivert-850: #21243D;
+  --lacivert: #282B4A;     --lacivert-600: #363A61; --lacivert-500: #474C82;
+  --yuzey: #2F3459;        --yuzey-2: #343961;
+  --krem: #EEEBDA;         --krem-rgb: 238, 235, 218;
+  --pirinc: #C6A15B;       --pirinc-acik: #E3C68E;  --pirinc-rgb: 198, 161, 91;
+  --derin-rgb: 20, 22, 42; --orta-rgb: 71, 76, 130;
+  --golge-rgb: 8, 9, 20;   --ustbar-rgb: 24, 26, 46;
+  --kiremit: #B4654A;      --kiremit-rgb: 180, 101, 74;
+  color-scheme: dark;
+}
+
+/* ---------- Şarap ---------- */
+html[data-tema="sarap"] {
+  --lacivert-950: #1B0C10; --lacivert-900: #261116; --lacivert-850: #30171D;
+  --lacivert: #3E1F27;     --lacivert-600: #572E39; --lacivert-500: #77404E;
+  --yuzey: #4A2630;        --yuzey-2: #552E39;
+  --krem: #F0E4D8;         --krem-rgb: 240, 228, 216;
+  --pirinc: #D2A24B;       --pirinc-acik: #EFC77E;  --pirinc-rgb: 210, 162, 75;
+  --derin-rgb: 27, 12, 16; --orta-rgb: 119, 64, 78;
+  --golge-rgb: 12, 5, 7;   --ustbar-rgb: 32, 15, 19;
+  --kiremit: #C06A4C;      --kiremit-rgb: 192, 106, 76;
+  color-scheme: dark;
+}
+
+/* ---------- Orman ---------- */
+html[data-tema="orman"] {
+  --lacivert-950: #0C1712; --lacivert-900: #12211B; --lacivert-850: #172A22;
+  --lacivert: #1D362C;     --lacivert-600: #2A4E40; --lacivert-500: #3C6C59;
+  --yuzey: #234032;        --yuzey-2: #2A4B3B;
+  --krem: #E7EEE4;         --krem-rgb: 231, 238, 228;
+  --pirinc: #C0A052;       --pirinc-acik: #DFC584;  --pirinc-rgb: 192, 160, 82;
+  --derin-rgb: 10, 22, 17; --orta-rgb: 60, 108, 89;
+  --golge-rgb: 4, 12, 9;   --ustbar-rgb: 15, 28, 22;
+  --kiremit: #B4744A;      --kiremit-rgb: 180, 116, 74;
+  color-scheme: dark;
+}
+
+/* ---------- Kömür ---------- */
+html[data-tema="komur"] {
+  --lacivert-950: #101010; --lacivert-900: #171717; --lacivert-850: #1E1E1E;
+  --lacivert: #262626;     --lacivert-600: #383838; --lacivert-500: #4C4C4C;
+  --yuzey: #2C2C2C;        --yuzey-2: #333333;
+  --krem: #EDE9E1;         --krem-rgb: 237, 233, 225;
+  --pirinc: #C98A4B;       --pirinc-acik: #E5AF7B;  --pirinc-rgb: 201, 138, 75;
+  --derin-rgb: 10, 10, 10; --orta-rgb: 76, 76, 76;
+  --golge-rgb: 0, 0, 0;    --ustbar-rgb: 20, 20, 20;
+  --kiremit: #B4654A;      --kiremit-rgb: 180, 101, 74;
+  color-scheme: dark;
+}
+
+/* ---------- Mürekkep Moru ---------- */
+html[data-tema="mor"] {
+  --lacivert-950: #150D22; --lacivert-900: #1D122E; --lacivert-850: #241739;
+  --lacivert: #2D1E45;     --lacivert-600: #402D60; --lacivert-500: #5A4284;
+  --yuzey: #372552;        --yuzey-2: #3E2B5C;
+  --krem: #ECE5F4;         --krem-rgb: 236, 229, 244;
+  --pirinc: #D6A94E;       --pirinc-acik: #F0CB84;  --pirinc-rgb: 214, 169, 78;
+  --derin-rgb: 21, 13, 34; --orta-rgb: 90, 66, 132;
+  --golge-rgb: 9, 5, 16;   --ustbar-rgb: 26, 16, 41;
+  --kiremit: #BC6A6A;      --kiremit-rgb: 188, 106, 106;
+  color-scheme: dark;
+}
+
+/* ---------- Kâğıt (aydınlık) ---------- */
+html[data-tema="kagit"] {
+  --lacivert-950: #FFFFFF; --lacivert-900: #F2EFE2; --lacivert-850: #FAF8EE;
+  --lacivert: #EEEBDA;     --lacivert-600: #DED8C0; --lacivert-500: #C6BFA3;
+  --yuzey: #F7F4E8;        --yuzey-2: #FBF9F1;
+  --krem: #282B4A;         --krem-rgb: 40, 43, 74;          /* ön plan = mürekkep */
+  --pirinc: #8A6420;       --pirinc-acik: #A87F30;  --pirinc-rgb: 138, 100, 32;
+  --derin-rgb: 255, 255, 255;                                /* çökük yüzey = daha açık */
+  --orta-rgb: 214, 206, 178;
+  --golge-rgb: 120, 110, 84;
+  --ustbar-rgb: 242, 239, 226;
+  --kiremit: #9C4A2E;      --kiremit-rgb: 156, 74, 46;
+  color-scheme: light;
+}
+/* aydınlık temada birkaç nokta ters çalışır, elle çevrilir */
+html[data-tema="kagit"] .dugme--birincil:hover { background: #1B1D33; color: #F7F4E8; }
+html[data-tema="kagit"] .zemin__doku { opacity: .07; }
+html[data-tema="kagit"] .zemin__vinyet { opacity: .35; }
+html[data-tema="kagit"] .bildiri { background: var(--lacivert); color: var(--krem); border: 1px solid rgba(var(--krem-rgb), .18); }
+html[data-tema="kagit"] .raf-kitap__ad { background: #282B4A; color: #EEEBDA; }
+html[data-tema="kagit"] .dugme--pirinc { color: #FFF; }
+html[data-tema="kagit"] *::selection { background: var(--pirinc); color: #FFF; }
+html[data-tema="kagit"] .yazma__durum.kaydedildi { color: #2E7D32; }
+html[data-tema="kagit"] .raf__tahta {
+  background: linear-gradient(180deg, #8A7C5A 0%, #6E6244 42%, #4A4229 100%);
+}
+
+/* ============================================================
+   Okuma ışığı — sayfa kâğıdının rengi ve ortam
+   html[data-isik]: yok | sicak | gece
+   ============================================================ */
+
+/* --- sıcak: akşam lambası --- */
+html[data-isik="sicak"] .sayfa, html[data-isik="sicak"] .dilim { background: linear-gradient(180deg, #F7EBD2, #EBDCBB); }
+html[data-isik="sicak"] .sayfa__metin,
+html[data-isik="sicak"] .sayfa__yazac { color: #40361F; }
+html[data-isik="sicak"] .sayfa__yazac::placeholder { color: rgba(64, 54, 31, .35); }
+html[data-isik="sicak"] .sayfa__no { color: rgba(64, 54, 31, .45); }
+html[data-isik="sicak"] .sayfa__ic img { filter: sepia(.28) saturate(.92) brightness(.98); }
+html[data-isik="sicak"] .okuma__sahne::before,
+html[data-isik="sicak"] .yazma__sahne::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  background: radial-gradient(58% 46% at 50% 8%, rgba(255, 196, 110, .17), transparent 68%);
+}
+html[data-isik="sicak"] .ekran[data-ad="okuma"],
+html[data-isik="sicak"] .ekran[data-ad="yazma"] {
+  background: radial-gradient(70% 60% at 50% 0%, #3A2E28, #1A1512 72%);
+}
+
+/* --- gece: koyu kâğıt --- */
+html[data-isik="gece"] .sayfa, html[data-isik="gece"] .dilim { background: linear-gradient(180deg, #23262F, #1B1D24); }
+html[data-isik="gece"] .sayfa::after { opacity: .05; }
+html[data-isik="gece"] .sayfa__metin,
+html[data-isik="gece"] .sayfa__yazac { color: rgba(226, 224, 212, .84); }
+html[data-isik="gece"] .sayfa__yazac::placeholder { color: rgba(226, 224, 212, .3); }
+html[data-isik="gece"] .sayfa__metin--bos { color: rgba(226, 224, 212, .3); }
+html[data-isik="gece"] .sayfa__no { color: rgba(226, 224, 212, .35); }
+html[data-isik="gece"] .sayfa__ic img { filter: invert(.9) hue-rotate(180deg) brightness(.92) contrast(.95); }
+html[data-isik="gece"] .sayfa__ic img, html[data-isik="gece"] .sayfa__ic canvas { background: #23262F; }
+html[data-isik="gece"] .ak__sol::before { background: linear-gradient(270deg, rgba(0, 0, 0, .5), transparent); }
+html[data-isik="gece"] .ak__sag::before { background: linear-gradient(90deg, rgba(0, 0, 0, .5), transparent); }
+html[data-isik="gece"] .sayfa--yazilir::before {
+  background: repeating-linear-gradient(180deg,
+    transparent 0, transparent calc(1.85em - 1px),
+    rgba(226, 224, 212, .07) calc(1.85em - 1px), rgba(226, 224, 212, .07) 1.85em);
+}
+html[data-isik="gece"] .ekran[data-ad="okuma"],
+html[data-isik="gece"] .ekran[data-ad="yazma"] {
+  background: radial-gradient(70% 60% at 50% 0%, #16171E, #0B0C10 72%);
+}
+html[data-isik="gece"] .sayfa--kapakici, html[data-isik="gece"] .sayfa--kapakici .dilim {
+  background: linear-gradient(150deg, #2A2D36, #1F222A);
+  box-shadow: inset 0 0 60px rgba(0, 0, 0, .5);
+}
+html[data-isik="gece"] .kapakici__im { color: rgba(226, 224, 212, .42); }
+
+/* ============================================================
+   Ayarlar penceresi
+   ============================================================ */
+.tema-listesi {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(148px, 1fr));
+  gap: 12px;
+}
+.tema-ogesi {
+  position: relative;
+  padding: 0;
+  border-radius: var(--r-m);
+  border: 1px solid var(--cizgi);
+  overflow: hidden;
+  text-align: left;
+  transition: transform var(--hiz) var(--yay), border-color var(--hiz);
+}
+.tema-ogesi:hover { transform: translateY(-3px); border-color: rgba(var(--krem-rgb), .4); }
+.tema-ogesi[aria-pressed="true"] { border-color: var(--pirinc); box-shadow: 0 0 0 2px rgba(var(--pirinc-rgb), .35); }
+.tema-ogesi__ornek {
+  height: 62px;
+  display: flex;
+  align-items: flex-end;
+  gap: 5px;
+  padding: 10px;
+}
+.tema-ogesi__ornek i {
+  display: block;
+  width: 9px;
+  border-radius: 2px;
+  background: currentColor;
+}
+.tema-ogesi__ornek i:nth-child(1) { height: 62%; }
+.tema-ogesi__ornek i:nth-child(2) { height: 84%; }
+.tema-ogesi__ornek i:nth-child(3) { height: 48%; }
+.tema-ogesi__ornek i:nth-child(4) { height: 72%; }
+.tema-ogesi__ad {
+  display: block;
+  padding: 9px 12px 11px;
+  font-size: 13.5px;
+  background: rgba(var(--krem-rgb), .05);
+}
+.tema-ogesi__nokta {
+  position: absolute;
+  top: 9px; right: 9px;
+  width: 12px; height: 12px;
+  border-radius: 50%;
+  box-shadow: 0 0 0 2px rgba(0, 0, 0, .25);
+}
+
+.ayar-satiri {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 18px;
+  padding: 14px 0;
+  border-top: 1px solid var(--cizgi);
+}
+.ayar-satiri__ad { font-size: 15px; }
+.ayar-satiri__alt { font-size: 12.5px; color: var(--metin-silik); margin-top: 3px; }
+
+/* açık/kapalı anahtarı */
+.anahtar {
+  position: relative;
+  width: 48px; height: 27px;
+  border-radius: 99px;
+  background: rgba(var(--krem-rgb), .12);
+  border: 1px solid var(--cizgi);
+  flex: 0 0 auto;
+  transition: background var(--hiz);
+}
+.anahtar::after {
+  content: "";
+  position: absolute;
+  top: 2px; left: 2px;
+  width: 21px; height: 21px;
+  border-radius: 50%;
+  background: var(--metin-soluk);
+  transition: transform var(--hiz) var(--yay), background var(--hiz);
+}
+.anahtar[aria-pressed="true"] { background: rgba(var(--pirinc-rgb), .35); border-color: var(--pirinc); }
+.anahtar[aria-pressed="true"]::after { transform: translateX(21px); background: var(--pirinc); }
+
+.vurgu-secim { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.vurgu-secim input[type="color"] {
+  width: 38px; height: 38px;
+  padding: 0;
+  border: 1px solid var(--cizgi);
+  border-radius: 50%;
+  background: none;
+  cursor: pointer;
+  overflow: hidden;
+}
+.vurgu-secim input[type="color"]::-webkit-color-swatch-wrapper { padding: 2px; }
+.vurgu-secim input[type="color"]::-webkit-color-swatch { border: none; border-radius: 50%; }
+
+/* boyama katmanı da okuma ışığından etkilenir (renkli parçalar kendi rengini korur) */
+html[data-isik="sicak"] .sayfa__boya { color: #40361F; }
+html[data-isik="gece"] .sayfa__boya { color: rgba(226, 224, 212, .84); }
+
+/* boyama katmanı da okuma ışığından etkilenir (renkli parçalar kendi rengini korur) */
+html[data-isik="sicak"] .sayfa__boya { color: #40361F; }
+html[data-isik="gece"] .sayfa__boya { color: rgba(226, 224, 212, .84); }
+
+/* ============================================================
+   Hesap penceresi
+   Google giriş düğmesi Google'ın kendi bileşeni; ona dokunmuyoruz,
+   yalnız etrafındaki yerleşimi kitaplığın diliyle kuruyoruz.
+   ============================================================ */
+
+.hesap-kutu {
+  padding: 4px 0 18px;
+}
+
+.hesap-aciklama {
+  margin: 0 0 16px;
+  font-size: 13.5px;
+  line-height: 1.6;
+  color: var(--metin-soluk);
+}
+
+.hesap-giris {
+  display: flex;
+  justify-content: center;
+  min-height: 44px;
+  margin: 2px 0 6px;
+}
+/* GIS düğmesi kendi iframe'ini basar; köşe yuvarlaklığı dışarıdan verilir. */
+.hesap-giris > div { border-radius: 99px; overflow: hidden; }
+
+.hesap-profil {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 14px 16px;
+  border: 1px solid var(--cizgi);
+  border-radius: var(--r-m);
+  background: var(--cam);
+}
+
+.hesap-avatar {
+  flex: 0 0 auto;
+  width: 46px; height: 46px;
+  border-radius: 50%;
+  overflow: hidden;
+  display: grid;
+  place-items: center;
+  background: rgba(var(--pirinc-rgb), .22);
+  color: var(--pirinc-acik);
+  font-family: var(--yazi-baslik, inherit);
+  font-size: 20px;
+  border: 1px solid rgba(var(--pirinc-rgb), .35);
+}
+.hesap-avatar img { width: 100%; height: 100%; object-fit: cover; display: block; }
+
+.hesap-profil__yazi { flex: 1 1 auto; min-width: 0; }
+.hesap-profil__ad {
+  font-size: 15.5px;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.hesap-profil__eposta {
+  font-size: 12.5px;
+  color: var(--metin-silik);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+
+.hesap-uyari {
+  display: flex;
+  gap: 10px;
+  margin-top: 12px;
+  padding: 11px 14px;
+  border-radius: var(--r-s);
+  border: 1px solid rgba(var(--kiremit-rgb), .4);
+  background: rgba(var(--kiremit-rgb), .12);
+  font-size: 12.5px;
+  line-height: 1.55;
+  color: var(--metin-soluk);
+}
+
+.hesap-dugmeler {
+  display: flex;
+  gap: 8px;
+  flex: 0 0 auto;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+
+/* Giriş yapılmadan eşitleme satırı çalışmaz; soluk ama okunur kalır. */
+.ayar-satiri--pasif { opacity: .45; }
+.ayar-satiri--pasif .dugme { pointer-events: none; }
+
+/* ============================================================
+   Hesap penceresi · Google hesabı bağlama
+   Mevcut ayar satırı yapısını ve palet değişkenlerini kullanır;
+   yeni bir tasarım dili getirmez.
+   ============================================================ */
+.ayar-satiri--google { align-items: flex-start; }
+
+.hesap-baglanti {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 4px;
+  font-size: 13.5px;
+  color: var(--metin-soluk);
+}
+.hesap-baglanti__im {
+  display: grid;
+  place-items: center;
+  width: 18px; height: 18px;
+  border-radius: 50%;
+  background: rgba(var(--pirinc-rgb), .22);
+  border: 1px solid rgba(var(--pirinc-rgb), .45);
+  color: var(--pirinc-acik);
+  font-size: 11px;
+  line-height: 1;
+}
+.hesap-baglanti__eposta {
+  margin-top: 5px;
+  font-size: 12.5px;
+  color: var(--metin-silik);
+  word-break: break-all;
+}
+
+/* Panel içindeki Google düğmesi yuvası dar durur */
+.hesap-giris--dar {
+  justify-content: flex-end;
+  min-height: 40px;
+  max-width: 100%;
+  flex-wrap: wrap;
+}

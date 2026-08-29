@@ -1,0 +1,576 @@
+/* ============================================================
+   Kitaplık · okuma ekranı (sayfa çevirme)
+   ============================================================ */
+
+.ekran[data-ad="okuma"] { background: radial-gradient(70% 60% at 50% 0%, var(--yuzey), var(--lacivert-900) 70%); }
+
+.okuma {
+  display: grid;
+  grid-template-rows: auto 1fr auto;
+  height: 100%;
+  min-width: 0;
+}
+/* Izgara öğelerinin varsayılan min-width:auto değeri, içindeki açık kitabın
+   min-content genişliğini kaba dayatıp ekranı taşırıyor. */
+.okuma > * { min-width: 0; min-height: 0; }
+
+/* ---------- üst çubuk ---------- */
+.okuma__bar {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  padding: 16px clamp(16px, 3vw, 34px);
+  z-index: 5;
+}
+.okuma__ad {
+  flex: 1;
+  min-width: 0;
+  text-align: center;
+  font-family: 'Fraunces', serif;
+  font-weight: 600;
+  font-size: 18px;
+  letter-spacing: -.01em;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--metin-soluk);
+}
+.okuma__araclar { display: flex; gap: 8px; align-items: center; }
+.okuma__yakinlik {
+  min-width: 46px;
+  text-align: center;
+  font-size: 12px;
+  letter-spacing: .06em;
+  color: var(--metin-silik);
+  font-variant-numeric: tabular-nums;
+}
+/* yakınlaştırılmışken sahne bir "tuval" gibi davranır — ama sayfa çevirme
+   okları çalışmaya devam eder (gizlenince tuşlar tıklanamaz oluyordu) */
+.okuma__sahne.yakin { cursor: grab; }
+.okuma__sahne.yakin:active { cursor: grabbing; }
+.okuma__sahne.yakin .okuma__ok { opacity: 1; }
+
+/* ---------- sahne ---------- */
+.okuma__sahne {
+  position: relative;
+  display: grid;
+  place-items: center;
+  min-height: 0;
+  padding: 6px clamp(10px, 4vw, 60px);
+  perspective: 2800px;
+  perspective-origin: 50% 46%;
+}
+
+/* açık kitap */
+.acik-kitap {
+  --sw: 380px;
+  --sh: 520px;
+  --cevirme: .52s;
+  position: relative;
+  max-width: 100%;
+  width: calc(var(--sw) * 2);
+  height: var(--sh);
+  transform-style: preserve-3d;
+  /* yakınlaştırma ve kaydırma yalnız transform ile yapılır: yerleşim
+     değişmediği için sayfa düzeni ve punto hesabı etkilenmez */
+  transform: translate3d(var(--kx, 0px), var(--ky, 0px), 0) rotateX(4deg) scale(var(--yak, 1));
+  animation: kitapAcil .9s var(--yay) .5s backwards;
+}
+@keyframes kitapAcil {
+  from { opacity: 0; transform: rotateX(22deg) scale(calc(var(--yak, 1) * .86)); }
+  to   { opacity: 1; transform: translate3d(var(--kx, 0px), var(--ky, 0px), 0) rotateX(4deg) scale(var(--yak, 1)); }
+}
+
+/* ---------- giriş sahnesi: kapalı cilt açılıp yayılıma dönüşür ---------- */
+.okuma__giris {
+  position: absolute;
+  inset: 0;
+  z-index: 30;
+  display: grid;
+  place-items: center;
+  perspective: 1500px;
+  pointer-events: none;
+  transition: opacity .58s ease, transform .58s var(--yay);
+  animation: girisBelir .4s ease backwards;
+}
+.okuma__giris.cikiyor { opacity: 0; transform: scale(1.85); }
+@keyframes girisBelir {
+  from { opacity: 0; transform: scale(.9); }
+}
+
+/* kapak — sayfaların altında duran cilt */
+.acik-kitap::before {
+  content: "";
+  position: absolute;
+  inset: -14px -18px -18px;
+  border-radius: 8px;
+  background: linear-gradient(160deg, var(--renk, #2E3254), var(--renk-koyu, #1E2138));
+  box-shadow:
+    0 40px 80px -30px rgba(var(--golge-rgb), .95),
+    inset 0 0 0 1px rgba(255, 255, 255, .07);
+  transform: translateZ(-14px);
+}
+
+/* ---------- sayfa ---------- */
+.sayfa {
+  position: absolute;
+  top: 0;
+  width: var(--sw);
+  height: var(--sh);
+  overflow: hidden;
+  background: linear-gradient(180deg, #F6F2E4, #E9E3CF);
+  box-shadow: inset 0 0 40px rgba(150, 138, 100, .18);
+  /* sayfa içeriği değişince yerleşim/boyama sayfanın dışına taşmasın —
+     çevirme sırasında içerik takası çok daha ucuz oluyor */
+  contain: layout paint;
+}
+.sayfa::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  opacity: .12;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='150' height='150'%3E%3Cfilter id='p'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.8' numOctaves='4'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23p)' opacity='.28'/%3E%3C/svg%3E");
+}
+
+.ak__sol { left: 0; border-radius: 4px 0 0 4px; }
+.ak__sag { left: var(--sw); border-radius: 0 4px 4px 0; }
+
+/* cilt gölgesi (ortadaki kıvrım) */
+.ak__sol::before, .ak__sag::before {
+  content: "";
+  position: absolute;
+  top: 0; bottom: 0;
+  width: 46px;
+  z-index: 3;
+  pointer-events: none;
+}
+.ak__sol::before { right: 0; background: linear-gradient(270deg, rgba(80, 68, 40, .34), transparent); }
+.ak__sag::before { left: 0;  background: linear-gradient(90deg,  rgba(80, 68, 40, .34), transparent); }
+
+/* sayfa içeriği */
+.sayfa__ic {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  z-index: 1;
+}
+.sayfa__ic img, .sayfa__ic canvas {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  background: #F6F2E4;
+  transition: opacity .28s ease;
+}
+.sayfa__ic img.sayfa-beliriyor { opacity: 0; }
+.sayfa__metin {
+  width: 100%;
+  height: 100%;
+  /* dar kenar boşluğu = sayfa başına daha çok harf = daha büyük punto */
+  padding: 9% 10% 8.5%;
+  overflow: hidden;
+  color: #2A2D4B;
+  font-family: 'Fraunces', Georgia, serif;
+  font-weight: 400;
+  /* --metin-punto: en yoğun sayfa ölçülerek bulunur (js/reader.js → temelPunto).
+     Yazılan kitaplarda tanımsızdır, ekrana göre ölçeklenen değer kullanılır. */
+  font-size: calc(var(--metin-punto, clamp(13px, calc(var(--sw) * .039), 18px)) * var(--bicim-punto, 1));
+  position: relative;
+  z-index: 2;   /* sayfaya konan görseller metnin arkasında kalsın */
+  line-height: 1.62;
+  text-align: justify;
+  hyphens: auto;
+  -webkit-hyphens: auto;
+  word-break: normal;
+  overflow-wrap: break-word;
+}
+/* taban puntoya rağmen sığmayan aykırı sayfa: kırpmak yerine kaydırılır */
+.sayfa__metin--kaydirmali {
+  overflow-y: auto;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(42, 45, 75, .3) transparent;
+}
+/* aktarılan kitap: paragraflar girintiyle ayrılır (boş satır yer israfı) */
+.sayfa__p { margin: 0; text-indent: 1.5em; }
+.sayfa__p:first-child { text-indent: 0; }
+/* yazılan kitap: kullanıcının satır düzeni aynen korunur */
+.sayfa__metin--serbest { white-space: pre-wrap; line-height: 1.85; }
+
+/* punto ölçüm kutusu — ekran dışında, yalnız hesap için */
+.okuma__olcum {
+  position: absolute;
+  left: -20000px;
+  top: 0;
+  visibility: hidden;
+  pointer-events: none;
+  contain: layout paint;   /* size kapsaması YOK — ölçüm buna bağlı */
+}
+.sayfa__metin--bos {
+  display: grid;
+  place-items: center;
+  color: rgba(42, 45, 75, .35);
+  font-style: italic;
+  text-align: center;
+}
+.sayfa__no {
+  position: absolute;
+  bottom: 4.5%;
+  left: 0; right: 0;
+  text-align: center;
+  z-index: 4;
+  font-family: 'Jost', sans-serif;
+  font-size: 11.5px;
+  letter-spacing: .22em;
+  color: rgba(42, 45, 75, .42);
+  pointer-events: none;
+}
+.sayfa--yukleniyor .sayfa__ic::after {
+  content: "";
+  width: 30px; height: 30px;
+  border-radius: 50%;
+  border: 2.5px solid rgba(42, 45, 75, .15);
+  border-top-color: rgba(42, 45, 75, .5);
+  animation: dondur .9s linear infinite;
+  position: absolute;
+}
+
+/* ---------- çevrilen yaprak ---------- */
+.ak__yaprak {
+  position: absolute;
+  top: 0;
+  left: var(--sw);
+  width: var(--sw);
+  height: var(--sh);
+  transform-origin: left center;
+  transform-style: preserve-3d;
+  z-index: 10;
+  pointer-events: none;
+  visibility: hidden;
+}
+.ak__yaprak.etkin { visibility: visible; will-change: transform; }
+
+/* Yaprağın yüzleri: tek parça, kendi kâğıdını taşır. */
+.ak__yaprak .sayfa {
+  left: 0;
+  backface-visibility: hidden;
+  box-shadow: inset 0 0 40px rgba(150, 138, 100, .18), 0 0 26px rgba(0, 0, 0, .28);
+}
+.yaprak__on   { border-radius: 0 4px 4px 0; }
+.yaprak__arka { transform: rotateY(180deg); border-radius: 4px 0 0 4px; }
+.yaprak__on::before {
+  content: "";
+  position: absolute;
+  left: 0; top: 0; bottom: 0;
+  width: 46px;
+  background: linear-gradient(90deg, rgba(80, 68, 40, .34), transparent);
+  z-index: 3;
+}
+.yaprak__arka::before {
+  content: "";
+  position: absolute;
+  right: 0; top: 0; bottom: 0;
+  width: 46px;
+  background: linear-gradient(270deg, rgba(80, 68, 40, .34), transparent);
+  z-index: 3;
+}
+/* Yüzey ışığı: çevrilen yaprağın iki yüzü de dönerken ışıktan uzaklaşıp
+   yaklaşır. Kâğıdı gerçek gösteren şey büyük ölçüde bu gölgelenmedir. */
+.yaprak__isik {
+  position: absolute;
+  inset: 0;
+  z-index: 6;
+  pointer-events: none;
+  opacity: 0;
+  background: linear-gradient(90deg,
+    rgba(0, 0, 0, .5) 0%,
+    rgba(0, 0, 0, .14) 34%,
+    rgba(255, 255, 255, .1) 62%,
+    rgba(255, 255, 255, .34) 88%,
+    rgba(255, 255, 255, .06) 100%);
+}
+
+/* Düz ve ucuz: tek bir rotateY. Yumuşaklık, eğri ile gölgelenmeden gelir. */
+@keyframes yaprakIleri {
+  from { transform: rotateY(0deg); }
+  to   { transform: rotateY(-180deg); }
+}
+@keyframes yaprakGeri {
+  from { transform: rotateY(-180deg); }
+  to   { transform: rotateY(0deg); }
+}
+/* kameraya dönük yüz: dönerken kararır */
+@keyframes yuzKarar    { 0% { opacity: .04; } 48% { opacity: .6; } 100% { opacity: .72; } }
+/* arkadan gelen yüz: karanlıktan ışığa çıkar */
+@keyframes yuzAydinlan { 0% { opacity: .72; } 52% { opacity: .56; } 100% { opacity: 0; } }
+
+
+.ak__yaprak.ileri { animation: yaprakIleri var(--cevirme, .52s) cubic-bezier(.45, .05, .3, 1) forwards; }
+.ak__yaprak.geri  { animation: yaprakGeri  var(--cevirme, .52s) cubic-bezier(.45, .05, .3, 1) forwards; }
+
+.ak__yaprak.ileri .yaprak__on   .yaprak__isik { animation: yuzKarar    var(--cevirme, .52s) linear forwards; }
+.ak__yaprak.ileri .yaprak__arka .yaprak__isik { animation: yuzAydinlan var(--cevirme, .52s) linear forwards; }
+.ak__yaprak.geri  .yaprak__arka .yaprak__isik { animation: yuzKarar    var(--cevirme, .52s) linear forwards; }
+.ak__yaprak.geri  .yaprak__on   .yaprak__isik { animation: yuzAydinlan var(--cevirme, .52s) linear forwards; }
+
+
+/* Yaprağın altındaki yayılıma düşen gölge — kalkan sayfayı takip eder. */
+.ak__dusen {
+  position: absolute;
+  top: -3%; bottom: -3%;
+  left: 0;
+  width: 55%;
+  z-index: 9;
+  pointer-events: none;
+  opacity: 0;
+  background: linear-gradient(90deg, transparent, rgba(0, 0, 0, .27) 52%, transparent);
+}
+@keyframes dusenIleri {
+  0%   { transform: translateX(178%); opacity: 0; }
+  16%  { opacity: 1; }
+  84%  { opacity: 1; }
+  100% { transform: translateX(-32%); opacity: 0; }
+}
+@keyframes dusenGeri {
+  0%   { transform: translateX(-32%); opacity: 0; }
+  16%  { opacity: 1; }
+  84%  { opacity: 1; }
+  100% { transform: translateX(178%); opacity: 0; }
+}
+.ak__dusen.ileri { animation: dusenIleri var(--cevirme, .64s) cubic-bezier(.44, .05, .3, 1) forwards; }
+.ak__dusen.geri  { animation: dusenGeri  var(--cevirme, .64s) cubic-bezier(.44, .05, .3, 1) forwards; }
+
+/* ---------- alt kumanda ---------- */
+.okuma__alt {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 18px;
+  padding: 14px clamp(16px, 3vw, 34px) 22px;
+  z-index: 5;
+}
+.okuma__sayac {
+  font-size: 13px;
+  letter-spacing: .14em;
+  color: var(--metin-silik);
+  min-width: 108px;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+.okuma__kaydirac {
+  flex: 0 1 380px;
+  -webkit-appearance: none;
+  appearance: none;
+  height: 4px;
+  border-radius: 99px;
+  background: rgba(var(--krem-rgb), .16);
+  outline: none;
+}
+.okuma__kaydirac::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  width: 15px; height: 15px;
+  border-radius: 50%;
+  background: var(--pirinc);
+  cursor: pointer;
+  box-shadow: 0 0 0 4px rgba(var(--pirinc-rgb), .2);
+  transition: transform var(--hiz) var(--yay-geri);
+}
+.okuma__kaydirac::-webkit-slider-thumb:hover { transform: scale(1.25); }
+
+/* kenar okları */
+.okuma__ok {
+  position: absolute;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 52px; height: 52px;
+  border-radius: 50%;
+  display: grid; place-items: center;
+  background: rgba(var(--ustbar-rgb), .88);
+  border: 1px solid var(--cizgi);
+  color: var(--metin-soluk);
+  opacity: 0;
+  transition: color var(--hiz), background var(--hiz), border-color var(--hiz), transform var(--hiz) var(--yay), box-shadow var(--hiz);
+  z-index: 20;
+}
+.okuma__ok svg { width: 22px; height: 22px; }
+.okuma__ok--geri { left: clamp(8px, 2vw, 26px); }
+.okuma__ok--ileri { right: clamp(8px, 2vw, 26px); }
+.okuma__sahne:hover .okuma__ok { opacity: 1; }
+.okuma__ok:hover { background: var(--krem); color: var(--lacivert); transform: translateY(-50%) scale(1.08); }
+.okuma__ok[disabled] { opacity: 0 !important; pointer-events: none; }
+
+/* ---------- tek sayfa kipi (dar ekran) ---------- */
+.acik-kitap.tek .ak__sol { display: none; }
+.acik-kitap.tek { width: var(--sw); }
+.acik-kitap.tek .ak__sag { left: 0; border-radius: 4px; }
+.acik-kitap.tek .ak__yaprak { left: 0; }
+.acik-kitap.tek .ak__sag::before { display: none; }
+
+/* ---------- kapak içi (sayfası olmayan yüz) ---------- */
+.sayfa--kapakici {
+  background:
+    radial-gradient(120% 90% at 50% 50%, rgba(var(--pirinc-rgb), .1), transparent 70%),
+    linear-gradient(150deg, #E6E1CB, #D3CCB2);
+  box-shadow: inset 0 0 60px rgba(120, 110, 80, .3);
+}
+.sayfa--kapakici::before {
+  content: "";
+  position: absolute;
+  inset: 9% 11%;
+  border: 1px solid rgba(120, 110, 80, .22);
+  z-index: 2;
+}
+.sayfa--kapakici .sayfa__ic { z-index: 3; }
+.kapakici__im {
+  display: grid;
+  place-items: center;
+  gap: 12px;
+  text-align: center;
+  color: rgba(60, 56, 40, .45);
+  font-family: 'Fraunces', serif;
+  padding: 12%;
+}
+.kapakici__ad { font-size: clamp(15px, calc(var(--sw) * .052), 26px); font-weight: 700; line-height: 1.2; }
+.kapakici__cizgi { width: 46px; height: 2px; background: rgba(var(--pirinc-rgb), .8); }
+.kapakici__alt {
+  font-family: 'Jost', sans-serif;
+  font-size: 11px;
+  letter-spacing: .26em;
+  text-transform: uppercase;
+}
+
+/* yazma ekranında imleçle boyanmış parçalar okurken de renkli görünür */
+.sayfa__metin .boya { color: inherit; }
+
+/* ============================================================
+   Okurken kelime seçme ve "Öğren"
+   ------------------------------------------------------------
+   Sayfa metninin üstünde imleç metin imlecine döner; kullanıcı
+   anlamını bilmediği kelimeyi seçip Öğren'e basar.
+   ============================================================ */
+.sayfa__metin {
+  cursor: text;
+  user-select: text;
+  -webkit-user-select: text;
+}
+.sayfa__metin::selection,
+.sayfa__metin *::selection {
+  background: rgba(var(--pirinc-rgb), .38);
+  color: #1B1D33;
+}
+
+/* Seçimin yanında beliren küçük düğme */
+.ogren-balon {
+  position: fixed;
+  z-index: 60;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 8px 14px 8px 11px;
+  border-radius: 99px;
+  border: 1px solid rgba(var(--pirinc-rgb), .5);
+  background: var(--ustbar, #181A2E);
+  color: var(--metin);
+  font-family: 'Jost', system-ui, sans-serif;
+  font-size: 13px;
+  letter-spacing: .01em;
+  cursor: pointer;
+  box-shadow: var(--golge-yumusak);
+  transform: translate(-50%, -100%);
+  animation: ogrenBelir .18s var(--yay) backwards;
+}
+.ogren-balon:hover { border-color: var(--pirinc); color: var(--pirinc-acik); }
+.ogren-balon svg { width: 15px; height: 15px; }
+.ogren-balon__kelime {
+  max-width: 160px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  opacity: .62;
+  font-style: italic;
+}
+@keyframes ogrenBelir {
+  from { opacity: 0; transform: translate(-50%, calc(-100% + 6px)); }
+}
+[data-motion="off"] .ogren-balon { animation: none; }
+
+/* Sözlük penceresi */
+.sozluk__kok {
+  font-family: 'Fraunces', Georgia, serif;
+  font-size: 15px;
+  color: var(--metin-soluk);
+  margin: -6px 0 18px;
+}
+.sozluk__kok em { font-style: normal; color: var(--pirinc-acik); }
+
+.sozluk__anlam {
+  display: flex;
+  gap: 12px;
+  padding: 13px 0;
+  border-top: 1px solid var(--cizgi);
+  line-height: 1.62;
+}
+.sozluk__no {
+  flex: 0 0 auto;
+  width: 22px;
+  font-family: 'Fraunces', Georgia, serif;
+  color: var(--pirinc);
+  font-size: 14px;
+}
+.sozluk__ozellik {
+  display: inline-block;
+  margin-right: 7px;
+  padding: 1px 8px;
+  border-radius: 99px;
+  background: rgba(var(--krem-rgb), .09);
+  border: 1px solid var(--cizgi);
+  font-family: 'Jost', system-ui, sans-serif;
+  font-size: 11px;
+  color: var(--metin-silik);
+  vertical-align: 2px;
+}
+.sozluk__ornek {
+  margin-top: 7px;
+  padding-left: 11px;
+  border-left: 2px solid rgba(var(--pirinc-rgb), .35);
+  font-family: 'Fraunces', Georgia, serif;
+  font-size: 13.5px;
+  color: var(--metin-soluk);
+  font-style: italic;
+}
+.sozluk__ornek span { display: block; font-style: normal; font-size: 12px; opacity: .7; margin-top: 3px; }
+.sozluk__ek { margin-top: 18px; font-size: 12.5px; color: var(--metin-silik); line-height: 1.7; }
+.sozluk__ek b { color: var(--metin-soluk); font-weight: 500; }
+.sozluk__kaynak {
+  margin-top: 16px;
+  padding-top: 12px;
+  border-top: 1px solid var(--cizgi);
+  font-size: 12px;
+  color: var(--metin-silik);
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.sozluk__kaynak a { color: var(--pirinc); }
+.sozluk__bekle { padding: 22px 0; color: var(--metin-soluk); font-size: 14px; }
+
+/* ============================================================
+   Seçim yalnız kelimelerin üstünde
+   ------------------------------------------------------------
+   Okuma ekranının geri kalanı seçilemez: sayfa numarası, kumanda
+   yazıları ve kapak süsleri yanlışlıkla seçime takılmasın. Seçilebilir
+   tek yer sayfa metni; imleç de yalnız orada metin imlecine dönüyor.
+   ============================================================ */
+.okuma {
+  user-select: none;
+  -webkit-user-select: none;
+}
+.okuma .sayfa__metin {
+  user-select: text;
+  -webkit-user-select: text;
+  cursor: text;
+}
+/* Yakınken sahnenin "el" imleci metnin üstünde geçerli olmasın. */
+.okuma__sahne.yakin .sayfa__metin { cursor: text; }
+.okuma__sahne.yakin:active .sayfa__metin { cursor: text; }

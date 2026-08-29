@@ -1,0 +1,404 @@
+/* ============================================================
+   Kitaplık · raf ekranı + kitap sahnesi
+   ============================================================ */
+
+.ekran[data-ad="raf"] { padding: calc(var(--ustbar-h) + 26px) clamp(18px, 3.4vw, 46px) 120px; }
+
+/* ---------- başlık bölgesi ---------- */
+.raf-ust {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 30px;
+  flex-wrap: wrap;
+  margin-bottom: 38px;
+}
+.raf-ust__sol { max-width: 640px; }
+.raf-ust h1 {
+  font-size: clamp(42px, 6vw, 82px);
+  font-weight: 800;
+  letter-spacing: -.035em;
+  margin: 10px 0 0;
+}
+.raf-ust h1 em {
+  font-style: italic;
+  color: var(--pirinc);
+  font-weight: 300;
+}
+.raf-ust__alt {
+  color: var(--metin-soluk);
+  margin-top: 14px;
+  font-size: 16px;
+  max-width: 48ch;
+}
+.raf-ust__sayac {
+  display: flex;
+  gap: 26px;
+  margin-top: 22px;
+  flex-wrap: wrap;
+}
+.sayac__deger {
+  font-family: 'Fraunces', serif;
+  font-weight: 700;
+  font-size: 30px;
+  line-height: 1;
+  display: block;
+}
+.sayac__ad {
+  font-size: 11.5px;
+  letter-spacing: .2em;
+  text-transform: uppercase;
+  color: var(--metin-silik);
+  margin-top: 6px;
+  display: block;
+}
+
+.suzgec { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+
+/* ---------- raflar ---------- */
+#raflar { display: grid; gap: clamp(30px, 4.5vw, 62px); }
+
+.raf {
+  position: relative;
+  animation: rafGel .8s var(--yay) backwards;
+}
+@keyframes rafGel {
+  from { opacity: 0; transform: translateY(34px); }
+}
+
+.raf__kitaplar {
+  position: relative;
+  display: flex;
+  align-items: flex-end;
+  gap: 6px;
+  padding: 0 clamp(16px, 2.4vw, 40px) 0;
+  min-height: 250px;
+  perspective: 2200px;
+  perspective-origin: 50% 34%;
+  overflow: visible;
+}
+
+/* rafın tahtası */
+.raf__tahta {
+  position: relative;
+  height: 20px;
+  border-radius: 3px;
+  background:
+    linear-gradient(180deg, var(--lacivert-600) 0%, var(--lacivert) 42%, var(--lacivert-950) 100%);
+  box-shadow:
+    0 1px 0 rgba(var(--krem-rgb), .12) inset,
+    0 18px 34px -20px rgba(var(--golge-rgb), .95),
+    0 2px 0 rgba(var(--golge-rgb), .6);
+}
+.raf__tahta::before {
+  content: "";
+  position: absolute;
+  left: 0; right: 0; top: -1px;
+  height: 2px;
+  background: linear-gradient(90deg, transparent, rgba(var(--pirinc-rgb), .5), transparent);
+}
+.raf__etiket {
+  position: absolute;
+  right: clamp(16px, 2.4vw, 40px);
+  top: 30px;
+  font-size: 11px;
+  letter-spacing: .24em;
+  text-transform: uppercase;
+  color: var(--metin-silik);
+}
+
+/* ---------- raftaki kitap ---------- */
+.raf-kitap {
+  position: relative;
+  flex: 0 0 auto;
+  transform-style: preserve-3d;
+  cursor: pointer;
+  transition: transform .55s var(--yay);
+  animation: kitapDiz .7s var(--yay) backwards;
+  border: 0;
+  background: none;
+  padding: 0;
+}
+@keyframes kitapDiz {
+  from { opacity: 0; transform: translateY(30px) rotateX(28deg); }
+}
+/* arama / süzgeç / yeniden boyutlanma sonrası çizimlerde diziliş animasyonu koşmaz */
+#raflar.sessiz .raf,
+#raflar.sessiz .raf-kitap { animation: none; }
+/* Kitap sırtı dönük durduğu için düğmenin yerleşim genişliği cilt kalınlığı
+   kadardır; 3B kutu (kapak genişliği) ortalanarak taşar. Yoksa kitaplar
+   rafta kapak genişliği kadar aralıklı dizilirdi. */
+.raf-kitap .kitap3d {
+  perspective: none;
+  transform-style: preserve-3d;
+  margin-left: calc((var(--bd) - var(--bw)) / 2);
+  margin-right: calc((var(--bd) - var(--bw)) / 2);
+}
+.raf-kitap .kitap3d__yuzer { animation: none; }
+.raf-kitap .kitap3d__govde {
+  --donY: 90deg;
+  --donX: 0deg;
+  transition: transform .6s var(--yay);
+}
+/* Gölge, imleçle büyürken width yerine transform kullanır: width her karede
+   yeniden yerleşim tetikliyordu. */
+.raf-kitap .kitap-golge {
+  bottom: -8px;
+  width: calc(var(--bd) * 2.4);
+  opacity: .7;
+  animation: none;
+  transform: translateX(-50%) scaleX(1);
+  transition: transform .6s var(--yay), opacity .6s var(--yay);
+}
+
+/* hafif doğal eğim — her kitap biraz farklı dursun */
+.raf-kitap[data-egim="1"] { transform: rotate(-1.4deg); }
+.raf-kitap[data-egim="2"] { transform: rotate(.9deg); }
+.raf-kitap[data-egim="3"] { transform: rotate(-.5deg); }
+
+.raf-kitap:hover,
+.raf-kitap:focus-visible {
+  transform: translateY(-26px) rotate(0deg);
+  z-index: 5;
+  outline: none;
+}
+.raf-kitap:hover .kitap3d__govde,
+.raf-kitap:focus-visible .kitap3d__govde {
+  --donY: 42deg;
+  --donX: -7deg;
+  transform: rotateX(var(--donX)) rotateY(var(--donY)) translateZ(38px);
+}
+.raf-kitap:hover .kitap-golge,
+.raf-kitap:focus-visible .kitap-golge {
+  transform: translateX(-50%) scaleX(2.1);
+  opacity: .42;
+}
+
+.raf-kitap__ad {
+  position: absolute;
+  left: 50%;
+  bottom: calc(100% + 16px);
+  transform: translateX(-50%) translateY(8px);
+  width: max-content;
+  max-width: 190px;
+  padding: 8px 14px;
+  border-radius: 99px;
+  background: var(--krem);
+  color: var(--lacivert);
+  font-size: 13px;
+  text-align: center;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  opacity: 0;
+  pointer-events: none;
+  box-shadow: var(--golge-yumusak);
+  transition: opacity var(--hiz), transform var(--hiz) var(--yay-geri);
+  z-index: 6;
+}
+.raf-kitap:hover .raf-kitap__ad,
+.raf-kitap:focus-visible .raf-kitap__ad { opacity: 1; transform: translateX(-50%) translateY(0); }
+
+/* okuma imi */
+.raf-kitap__im {
+  position: absolute;
+  top: 12px;
+  left: 50%;
+  transform: translateX(-50%) translateZ(1px);
+  width: 10px;
+  height: 30px;
+  background: var(--pirinc);
+  clip-path: polygon(0 0, 100% 0, 100% 100%, 50% 78%, 0 100%);
+  opacity: .9;
+  pointer-events: none;
+}
+
+/* ---------- "yeni kitap" yuvası ---------- */
+.raf-ekle {
+  align-self: flex-end;
+  width: 92px;
+  height: 168px;
+  border-radius: 6px;
+  border: 1.5px dashed rgba(var(--krem-rgb), .24);
+  background: rgba(var(--krem-rgb), .03);
+  display: grid;
+  place-items: center;
+  gap: 8px;
+  color: var(--metin-silik);
+  font-size: 12px;
+  letter-spacing: .1em;
+  text-transform: uppercase;
+  transition: color var(--hiz), background var(--hiz), border-color var(--hiz), transform var(--hiz) var(--yay), box-shadow var(--hiz);
+}
+.raf-ekle svg { width: 24px; height: 24px; }
+.raf-ekle:hover {
+  color: var(--krem);
+  border-color: var(--pirinc);
+  background: rgba(var(--pirinc-rgb), .1);
+  transform: translateY(-8px);
+}
+
+@media (max-width: 760px) {
+  .ekran[data-ad="raf"] { padding-bottom: 80px; }
+  .raf__kitaplar { min-height: 210px; }
+  .raf-ekle { width: 58px; height: 132px; font-size: 10px; letter-spacing: .06em; }
+  .raf-ekle svg { width: 18px; height: 18px; }
+  .raf-ust { margin-bottom: 26px; }
+  .raf__etiket { top: 26px; font-size: 10px; }
+}
+
+/* ---------- boş durum ---------- */
+.bos {
+  display: grid;
+  place-items: center;
+  gap: 22px;
+  text-align: center;
+  padding: clamp(40px, 8vh, 90px) 20px;
+  border-radius: var(--r-xl);
+  border: 1px dashed var(--cizgi);
+  background: rgba(var(--derin-rgb), .3);
+}
+.bos__sahne { perspective: 1200px; margin-bottom: 6px; }
+.bos h2 { font-size: clamp(28px, 4vw, 42px); }
+.bos p { color: var(--metin-soluk); max-width: 46ch; margin: 0; }
+.bos__dugmeler { display: flex; gap: 12px; flex-wrap: wrap; justify-content: center; margin-top: 8px; }
+
+/* ============================================================
+   Kitap sahnesi (detay)
+   ============================================================ */
+.ekran[data-ad="detay"] { padding: calc(var(--ustbar-h) + 20px) clamp(18px, 3.4vw, 46px) 60px; }
+
+.detay {
+  display: grid;
+  grid-template-columns: minmax(320px, 1fr) minmax(340px, 460px);
+  gap: clamp(28px, 5vw, 80px);
+  align-items: center;
+  min-height: calc(100vh - var(--ustbar-h) - 80px);
+  max-width: 1240px;
+  margin: 0 auto;
+}
+@media (max-width: 900px) {
+  .detay { grid-template-columns: 1fr; gap: 40px; padding-top: 10px; }
+}
+
+.detay__sahne {
+  position: relative;
+  display: grid;
+  place-items: center;
+  min-height: 460px;
+  border-radius: var(--r-xl);
+  background:
+    radial-gradient(58% 50% at 50% 20%, rgba(var(--pirinc-rgb), .12), transparent 72%),
+    radial-gradient(80% 60% at 50% 100%, rgba(var(--golge-rgb), .5), transparent 70%);
+  cursor: grab;
+  user-select: none;
+  touch-action: none;
+}
+.detay__sahne:active { cursor: grabbing; }
+/* ölçüler book3d.js'te kitabın kendi en/boy oranından hesaplanır */
+
+.detay__ipucu {
+  position: absolute;
+  bottom: 18px;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  font-size: 12px;
+  letter-spacing: .16em;
+  text-transform: uppercase;
+  color: var(--metin-silik);
+  transition: opacity var(--hiz);
+}
+.detay__ipucu svg { width: 16px; height: 16px; animation: elSalla 2.6s ease-in-out infinite; }
+@keyframes elSalla {
+  0%, 100% { transform: translateX(-5px); }
+  50%      { transform: translateX(5px); }
+}
+.detay__sahne.suruklendi .detay__ipucu { opacity: 0; }
+
+.detay__bilgi .uststart { display: block; margin-bottom: 12px; }
+.detay__ad {
+  font-size: clamp(34px, 4.6vw, 62px);
+  font-weight: 800;
+  letter-spacing: -.03em;
+  text-wrap: balance;
+}
+.detay__yazar {
+  font-family: 'Fraunces', serif;
+  font-style: italic;
+  font-weight: 400;
+  font-size: 20px;
+  color: var(--pirinc);
+  margin-top: 10px;
+}
+.detay__kunye {
+  display: flex;
+  gap: 28px;
+  flex-wrap: wrap;
+  margin: 28px 0;
+  padding: 20px 0;
+  border-top: 1px solid var(--cizgi);
+  border-bottom: 1px solid var(--cizgi);
+}
+.detay__dugmeler { display: flex; gap: 12px; flex-wrap: wrap; margin-top: 4px; }
+.detay__ilerleme { margin: 22px 0 4px; }
+.detay__ilerleme__ust {
+  display: flex;
+  justify-content: space-between;
+  font-size: 12.5px;
+  color: var(--metin-silik);
+  margin-bottom: 8px;
+  letter-spacing: .08em;
+}
+.detay__ikincil {
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-top: 26px;
+  padding-top: 20px;
+  border-top: 1px solid var(--cizgi);
+}
+
+/* ============================================================
+   Raf araçları: süzgeç + sıralama
+   ============================================================ */
+.raf-ust__araclar {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 10px;
+}
+.suzgec--sira .secim__ogesi { font-size: 12px; }
+
+/* ============================================================
+   Elle sıralama — sürükleme
+   ------------------------------------------------------------
+   Sürüklenen kitap hafifçe kalkıp yarı saydamlaşır; kalan kitaplar
+   yer değiştirirken kendi geçişleriyle kayar (raf-kitap zaten
+   transform geçişli). Sürükleme sırasında metin seçimi kapatılır,
+   yoksa parmak/imleç kitap adını seçmeye başlıyor.
+   ============================================================ */
+#raflar.suruluyor {
+  user-select: none;
+  -webkit-user-select: none;
+  cursor: grabbing;
+}
+#raflar.suruluyor .raf-kitap { cursor: grabbing; }
+
+.raf-kitap--suruluyor {
+  z-index: 30;
+  opacity: .82;
+  filter: drop-shadow(0 22px 26px rgba(var(--golge-rgb), .55));
+  transition: none;                       /* imleci gecikmesiz izlesin */
+}
+.raf-kitap--suruluyor .kitap3d { transform: translateY(-14px) scale(1.06); }
+
+/* Dokunmatikte basılı tutup sürüklerken sayfa kaymasın */
+.raf-kitap { touch-action: pan-y; }
+#raflar.suruluyor .raf-kitap { touch-action: none; }
+
+@media (max-width: 720px) {
+  .raf-ust__araclar { align-items: flex-start; width: 100%; }
+}
