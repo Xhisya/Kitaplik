@@ -424,7 +424,16 @@ Sayfa çevirme bu durumda anında tamamlanır; yaprak hiç boyanmaz.
 
 ---
 
-## Gerçek baskıyı bulma
+## Gerçek baskıyı bulma — **şu an kapalı**
+
+> **Bu mekanizma devre dışı.** PDF yüklendiğinde sistem artık dış servislerde
+> kitap aramıyor; kapak eskisi gibi **PDF'in ilk sayfasından** üretiliyor.
+> Kod silinmedi: `js/kunye.js` içindeki `ETKIN` bayrağı `true` yapılınca
+> aşağıda anlatılan akış olduğu gibi geri gelir. Kapalıyken hiçbir dış
+> servise istek gitmez ve sihirbazda arama satırı görünmez.
+>
+> Kullanıcının **elle eklediği** ön kapak / arka kapak / kitap sırtı görselleri
+> bu bayraktan etkilenmez, çalışmayı sürdürür.
 
 PDF yüklendiğinde sistem, dosyanın hangi gerçek kitaba — mümkünse hangi **baskıya** —
 ait olduğunu bulmaya çalışır. Bulursa 3B kitap o baskının gerçek kapağıyla kurulur.
@@ -504,6 +513,27 @@ Kitap bilgileri aranıyor…        → ISBN ve künye okunuyor
 ✓ Kitap baskısı bulundu          → Puffin · 1988 — eşleşme: isbn (%100)
 Kitap baskısı bulunamadı         → Kapak PDF'in ilk sayfasından oluşturuluyor
 ```
+
+---
+
+## Erken erişim duyurusu
+
+Siteye ilk girişte sağ üstte, üst çubuğun hemen altında küçük bir kutu belirir:
+
+> Bu site şu anda erken erişim durumundadır ve güncel olarak geliştirilmektedir.
+> Bir hata veya tavsiye için kitaplikiletisim@hotmail.com adresinden bize
+> ulaşabilirsiniz.
+
+Kutunun sağ üstündeki **×** ile kapatılır; kapatıldığında tercih
+`localStorage['kitaplik.duyuru']`'ya yazılır ve bir daha gösterilmez. Kutu
+`index.html`'e gömülü değil, açılışta `js/app.js` tarafından çiziliyor — bu yüzden
+kapatmış bir kullanıcıda hiç oluşturulmaz, bir an bile görünüp kaybolmaz.
+
+Metni değiştirirsen `app.js` içindeki `DUYURU_SURUM` değerini de artır: kutu daha
+önce kapatmış kullanıcılara yeni metinle bir kez daha görünür.
+
+Dar ekranda tam genişliğe yayılır; her iki düzende de üst çubuğun düğmelerini
+kapatmaz.
 
 ---
 

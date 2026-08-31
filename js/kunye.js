@@ -25,6 +25,20 @@ window.KT = window.KT || {};
   var TARANAN_ON = 8;        /* künye sayfaları genelde başta */
   var TARANAN_SON = 4;       /* bazı kitaplarda arka kapak içinde */
 
+  /* ============================================================
+     ŞU AN DEVRE DIŞI
+     ------------------------------------------------------------
+     PDF'i araştırıp uygun kapağı otomatik ekleme mekanizması kapalı.
+     Kod SİLİNMEDİ; yeniden açmak için tek yapılacak şey bu bayrağı
+     true yapmak. Kapalıyken:
+       * hiçbir dış servise istek gitmez
+       * sihirbazda "Kitap bilgileri aranıyor…" satırı görünmez
+       * kapak, eskisi gibi PDF'in ilk sayfasından üretilir
+     Kullanıcının elle eklediği kapak / arka kapak / sırt görselleri
+     bu bayraktan etkilenmez, olduğu gibi çalışmayı sürdürür.
+     ============================================================ */
+  var ETKIN = false;
+
   /* Güven eşikleri (0–100) */
   var ESIK_KULLAN = 70;      /* bunun altındaki eşleşme KULLANILMAZ */
   var GUVEN = {
@@ -388,6 +402,11 @@ window.KT = window.KT || {};
   function baskiBulmayaCalis(belge, pdfKunyesi, ilerleme) {
     var bilgi = null;
 
+    /* Mekanizma kapalıysa hiçbir şey yapılmaz: PDF taranmaz, dış servise
+       istek gitmez. Çağıran taraf "bulunamadı" görüp mevcut davranışını
+       sürdürür — yani kapak PDF'in ilk sayfasından üretilir. */
+    if (!ETKIN) return Promise.resolve({ bulundu: false, kapali: true, bilgi: null });
+
     return pdftenCikar(belge, pdfKunyesi).then(function (b) {
       bilgi = b;
       if (ilerleme) ilerleme('Kitap bilgileri aranıyor…', bilgi);
@@ -447,6 +466,7 @@ window.KT = window.KT || {};
     isbnBul: isbnBul,
     isbnGecerli: isbnGecerli,
     benzerlik: benzerlik,
+    ETKIN: ETKIN,
     ESIK_KULLAN: ESIK_KULLAN,
     GUVEN: GUVEN,
     onbellegiTemizle: function () {

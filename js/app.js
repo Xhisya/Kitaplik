@@ -102,6 +102,41 @@ window.KT = window.KT || {};
     return KT.buyukTR(String(k.ad || k.eposta || '?').trim().charAt(0));
   }
 
+  /* ============================================================
+     Erken erişim duyurusu
+     ------------------------------------------------------------
+     Siteye ilk girişte sağ üstte belirir. Kapatıldığında bir daha
+     gösterilmez (tercih localStorage'da). Üst çubuğun altına oturur,
+     düğmeleri kapatmaz; dar ekranda tam genişliğe yayılır.
+     ============================================================ */
+  var DUYURU_ANAHTARI = 'kitaplik.duyuru';
+  var DUYURU_SURUM = 'erken-erisim-1';   /* metin değişirse artır: kutu yeniden görünür */
+
+  function duyuruGoster() {
+    var kapatilan = null;
+    try { kapatilan = localStorage.getItem(DUYURU_ANAHTARI); } catch (h) {}
+    if (kapatilan === DUYURU_SURUM) return;
+
+    var kutu = KT.el('div', { sinif: 'duyuru', role: 'status' },
+      KT.el('p', { sinif: 'duyuru__metin', metin:
+        'Bu site şu anda erken erişim durumundadır ve güncel olarak ' +
+        'geliştirilmektedir. Bir hata veya tavsiye için ' +
+        'kitaplikiletisim@hotmail.com adresinden bize ulaşabilirsiniz.' }),
+      KT.el('button', {
+        sinif: 'duyuru__kapat', type: 'button',
+        'aria-label': 'Duyuruyu kapat', title: 'Kapat',
+        html: KT.simge('kapat'),
+        onclick: function () {
+          kutu.classList.add('duyuru--kapaniyor');
+          try { localStorage.setItem(DUYURU_ANAHTARI, DUYURU_SURUM); } catch (h) {}
+          /* Geçiş bitmezse (hareket kapalıysa) yine de kaldırılsın. */
+          setTimeout(function () { kutu.remove(); }, 320);
+        }
+      })
+    );
+    document.body.appendChild(kutu);
+  }
+
   /* ---------- açılış ---------- */
   function baslat() {
     KT.raf.baglantilar();
@@ -115,6 +150,7 @@ window.KT = window.KT || {};
     KT.hesap.degisince(hesapDugmesiniTazele);
     hesapDugmesiniTazele(KT.hesap.durum());
     KT.ayar.isikDugmeleriniTazele();
+    duyuruGoster();
     /* Hesap bağlıysa açılışta tarayıcının açık Google hesaplarıyla sessizce
        eşleşir; bağlı değilse hiçbir şey yüklemez. */
     KT.hesap.otomatikGiris();

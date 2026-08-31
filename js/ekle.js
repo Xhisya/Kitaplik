@@ -381,6 +381,9 @@ window.KT = window.KT || {};
        ------------------------------------------------------------ */
     function baskiyiAra() {
       if (!veri.belge || !window.KT.kunye) return Promise.resolve();
+      /* Mekanizma kapalı (js/kunye.js → ETKIN): durum kutusu hiç açılmaz,
+         kapak eskisi gibi PDF'in ilk sayfasından üretilir. */
+      if (!KT.kunye.ETKIN) return Promise.resolve();
       baskiYaz('Kitap bilgileri aranıyor…', 'ISBN ve künye okunuyor.', 'ariyor');
 
       return KT.kunye.baskiBulmayaCalis(veri.belge, veri.kunye, function (durumMetni) {
