@@ -37,6 +37,27 @@ function renkSuz(deger) {
   return HEX.test(s) ? s : null;
 }
 
+/* Kapak adresleri istemciden geliyor ve tarayıcıda <img src> olarak
+   kullanılıyor; yalnız https adresleri kabul edilir (javascript:, data:
+   ya da karışık içerik girmesin). */
+function httpsAdres(deger) {
+  const s = typeof deger === 'string' ? deger.trim() : '';
+  if (!s || s.length > 600) return null;
+  try {
+    const u = new URL(s);
+    return u.protocol === 'https:' ? u.href : null;
+  } catch (h) {
+    return null;
+  }
+}
+
+/* Estetik ölçü çarpanı; sınırlar kitap3d.js'tekiyle aynı. */
+function olcek(deger, enAz, enCok) {
+  const s = Number(deger);
+  if (!isFinite(s) || s <= 0) return null;
+  return Math.min(enCok, Math.max(enAz, s));
+}
+
 /** İstemciden gelen kitap gövdesini süzer; tanınmayan alanlar atılır. */
 function govdeyiSuz(g) {
   if (!g || typeof g !== 'object') throw uygulamaHatasi(400, 'gecersiz_istek', 'Kitap verisi yok');
@@ -57,6 +78,18 @@ function govdeyiSuz(g) {
     renk: renkSuz(g.renk),
     kapakTipi: KAPAK_TIPLERI.has(g.kapakTipi) ? g.kapakTipi : null,
     okunanSayfa: tamsayi(g.okunanSayfa, 1, 20000, 1),
+    isbn: metin(g.isbn, 20, null),
+    yayinevi: metin(g.yayinevi, 200, null),
+    yayinYili: Number.isFinite(parseInt(g.yayinYili, 10)) ? tamsayi(g.yayinYili, 1400, 2200, 0) : null,
+    baskiNotu: metin(g.baskiNotu, 60, null),
+    ciltNotu: metin(g.ciltNotu, 60, null),
+    onKapakUrl: httpsAdres(g.onKapakUrl),
+    arkaKapakUrl: httpsAdres(g.arkaKapakUrl),
+    sirtUrl: httpsAdres(g.sirtUrl),
+    baskiKaynak: ['googlebooks', 'openlibrary'].includes(g.baskiKaynak) ? g.baskiKaynak : null,
+    baskiSkor: Number.isFinite(parseInt(g.baskiSkor, 10)) ? tamsayi(g.baskiSkor, 0, 100, 0) : null,
+    kalinlikCarpani: olcek(g.kalinlikCarpani, 0.4, 2),
+    boyCarpani: olcek(g.boyCarpani, 0.75, 1.3),
     sira: Number.isFinite(parseInt(g.sira, 10)) ? tamsayi(g.sira, 0, 100000, 0) : null,
     guncelleme: Number.isFinite(+g.guncelleme) ? +g.guncelleme : Date.now()
   };
@@ -124,8 +157,12 @@ async function yaz(kullaniciId, govde, icerik) {
     const { rows } = await istemci.query(
       `INSERT INTO books
          (user_id, client_id, title, author, kind, content_kind, page_count,
-          ratio, density, letters, color, cover_kind, read_page, sort_index)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14)
+          ratio, density, letters, color, cover_kind, read_page, sort_index,
+          isbn, publisher, published_year, edition_note, volume_note,
+          front_cover_url, back_cover_url, spine_url, edition_source, edition_score,
+          thickness_scale, height_scale)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,
+               $15,$16,$17,$18,$19,$20,$21,$22,$23,$24,$25,$26)
        ON CONFLICT (user_id, client_id) DO UPDATE SET
           title = EXCLUDED.title,
           author = EXCLUDED.author,
@@ -141,12 +178,27 @@ async function yaz(kullaniciId, govde, icerik) {
           /* Sıra yalnız istemci gerçekten bir değer yolladıysa değişsin;
              başka cihazın dizilişi boş alanla ezilmesin. */
           sort_index = COALESCE(EXCLUDED.sort_index, books.sort_index),
+          isbn = COALESCE(EXCLUDED.isbn, books.isbn),
+          publisher = COALESCE(EXCLUDED.publisher, books.publisher),
+          published_year = COALESCE(EXCLUDED.published_year, books.published_year),
+          edition_note = COALESCE(EXCLUDED.edition_note, books.edition_note),
+          volume_note = COALESCE(EXCLUDED.volume_note, books.volume_note),
+          front_cover_url = COALESCE(EXCLUDED.front_cover_url, books.front_cover_url),
+          back_cover_url = COALESCE(EXCLUDED.back_cover_url, books.back_cover_url),
+          spine_url = COALESCE(EXCLUDED.spine_url, books.spine_url),
+          edition_source = COALESCE(EXCLUDED.edition_source, books.edition_source),
+          edition_score = COALESCE(EXCLUDED.edition_score, books.edition_score),
+          thickness_scale = COALESCE(EXCLUDED.thickness_scale, books.thickness_scale),
+          height_scale = COALESCE(EXCLUDED.height_scale, books.height_scale),
           revision = books.revision + 1,
           deleted_at = NULL
        RETURNING *`,
       [
         kullaniciId, k.istemciId, k.ad, k.yazar, k.tur, k.icerik, k.sayfaSayisi,
-        k.oran, k.yogunluk, k.harf, k.renk, k.kapakTipi, k.okunanSayfa, k.sira
+        k.oran, k.yogunluk, k.harf, k.renk, k.kapakTipi, k.okunanSayfa, k.sira,
+        k.isbn, k.yayinevi, k.yayinYili, k.baskiNotu, k.ciltNotu,
+        k.onKapakUrl, k.arkaKapakUrl, k.sirtUrl, k.baskiKaynak, k.baskiSkor,
+        k.kalinlikCarpani, k.boyCarpani
       ]
     );
     const kitap = rows[0];
@@ -262,6 +314,11 @@ function bicimle(s) {
     kapakTipi: s.cover_kind,
     okunanSayfa: s.read_page,
     sira: s.sort_index === null || s.sort_index === undefined ? null : s.sort_index,
+    isbn: s.isbn, yayinevi: s.publisher, yayinYili: s.published_year,
+    baskiNotu: s.edition_note, ciltNotu: s.volume_note,
+    onKapakUrl: s.front_cover_url, arkaKapakUrl: s.back_cover_url, sirtUrl: s.spine_url,
+    baskiKaynak: s.edition_source, baskiSkor: s.edition_score,
+    kalinlikCarpani: s.thickness_scale, boyCarpani: s.height_scale,
     surum: s.revision,
     olusturma: s.created_at ? new Date(s.created_at).getTime() : null,
     guncelleme: s.updated_at ? new Date(s.updated_at).getTime() : null

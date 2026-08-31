@@ -17,7 +17,7 @@ const kitaplar = require('./kitaplar');
 const config = require('../config');
 const { uygulamaHatasi } = require('../middleware/hatalar');
 
-const TURLER = new Set(['pdf', 'kapak', 'gorsel', 'eskiz']);
+const TURLER = new Set(['pdf', 'kapak', 'arkakapak', 'sirt', 'gorsel', 'eskiz']);
 
 const MIME_UZANTI = {
   'application/pdf': 'pdf',

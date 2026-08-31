@@ -111,6 +111,7 @@ ekle (ya da tarayıcı konsolunda `KT.api.tabanYaz('...')` çalıştır).
 | POST | `/api/auth/google/link` | Google hesabını MEVCUT hesaba bağlar (oturum şart) |
 | GET | `/api/auth/google/status` | Bağlı mı, hangi e-posta, kaldırılabilir mi |
 | POST | `/api/auth/google/unlink` | Bağlantıyı kaldırır (son giriş yöntemiyse reddeder) |
+| GET | `/api/kunye/ara` | Kitap künyesi arar (oturum istemez, önbellekli) |
 | POST | `/api/auth/cikis` | Oturumu sunucuda siler |
 | POST | `/api/auth/cikis-hepsi` | Bütün cihazlardan çıkış |
 | GET | `/api/me` | Oturumdaki kullanıcı (yoksa 401) |

@@ -362,3 +362,24 @@
   transition: opacity var(--hiz);
 }
 .kitap3d:hover .kitap3d__olcu { opacity: 1; }
+
+/* ============================================================
+   Gerçek baskı görselleri: arka kapak ve sırt
+   ------------------------------------------------------------
+   Ön kapakla aynı kural: görsel yüzü tam kaplar, kırpılmadan oturur.
+   Görsel yüklenemezse img kaldırılıyor (js/book3d.js → yuzeGorsel) ve
+   altındaki mevcut cilt yüzeyi görünmeye devam ediyor.
+   ============================================================ */
+.kk--resimli { overflow: hidden; }
+.kapak-resmi--arka,
+.kapak-resmi--sirt {
+  position: absolute;
+  inset: 0;
+  width: 100%; height: 100%;
+  object-fit: cover;
+  display: block;
+}
+/* Sırt görseli dar bir şeride oturur; ortadan kırpmak en doğru sonucu verir. */
+.kapak-resmi--sirt { object-position: center; }
+/* Görsel varken yazılı sırt tasarımı gizlenir. */
+.kk--sirt.kk--resimli .sirt__yazi { display: none; }

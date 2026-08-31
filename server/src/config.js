@@ -54,6 +54,12 @@ const config = Object.freeze({
     csrfCerezAdi: 'kitaplik_csrf'
   }),
 
+  /* Kitap künyesi arama. Google Books anahtarı İSTEĞE BAĞLI: yoksa o
+     kaynak atlanır, Open Library anahtarsız çalışmayı sürdürür. */
+  kunye: Object.freeze({
+    googleAnahtar: (process.env.GOOGLE_BOOKS_API_KEY || '').trim()
+  }),
+
   depo: Object.freeze({
     surucu: (process.env.STORAGE_DRIVER || 'local').toLowerCase(),
     yerelDizin: path.resolve(__dirname, '..', process.env.STORAGE_LOCAL_DIR || './storage'),

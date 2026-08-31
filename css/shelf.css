@@ -402,3 +402,43 @@
 @media (max-width: 720px) {
   .raf-ust__araclar { align-items: flex-start; width: 100%; }
 }
+
+/* ============================================================
+   Kitabın görünen boyutu (kalınlık / boy)
+   ------------------------------------------------------------
+   Sayfa sayısına dokunmayan, yalnız estetik bir ayar. Kaydıraç
+   okuma ekranındakiyle aynı bileşen (.okuma__kaydirac).
+   ============================================================ */
+.olcu-oniz {
+  display: grid;
+  place-items: center;
+  min-height: 220px;
+  margin: -6px 0 18px;
+  perspective: 1400px;
+}
+.olcu-satir {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 11px 0;
+  border-top: 1px solid var(--cizgi);
+}
+.olcu-satir__ad {
+  flex: 0 0 62px;
+  font-size: 13.5px;
+  color: var(--metin-soluk);
+}
+.olcu-satir .okuma__kaydirac { flex: 1; min-width: 0; }
+.olcu-satir__deger {
+  flex: 0 0 52px;
+  text-align: right;
+  font-size: 12.5px;
+  color: var(--metin-silik);
+  font-variant-numeric: tabular-nums;
+}
+
+/* Baskı arama kutusu — dönüştürme kutusuyla aynı dil, farklı vurgu */
+.donusum--baski.ariyor .donusum__ad { color: var(--metin-soluk); }
+.donusum--baski.bulundu { border-color: rgba(var(--pirinc-rgb), .45); }
+.donusum--baski.bulundu .donusum__ad::before { content: "✓ "; color: var(--pirinc); }
+.donusum--baski.yok .donusum__ad { color: var(--metin-silik); }

@@ -21,6 +21,7 @@ const { sinirla } = require('./middleware/hizSiniri');
 const { bulunamadi, hataYakala, uygulamaHatasi } = require('./middleware/hatalar');
 
 const yolSaglik = require('./routes/saglik');
+const yolKunye = require('./routes/kunye');
 const yolKimlik = require('./routes/kimlik');
 const yolKitaplar = require('./routes/kitaplar');
 const yolDosyalar = require('./routes/dosyalar');
@@ -45,6 +46,9 @@ uygulama.use(csrfDenetle);
 uygulama.use('/api', sinirla({ ad: 'api', pencereMs: 60 * 1000, enFazla: 240 }));
 
 uygulama.use('/api', yolSaglik);
+/* Künye araması oturum istemiyor; kitap yönlendiricisinden ÖNCE gelmeli
+   (o yönlendirici eşleşmeyen /api yollarını da giriş denetimine sokuyor). */
+uygulama.use('/api', yolKunye);
 uygulama.use('/api', yolKimlik);
 uygulama.use('/api', yolKitaplar);
 uygulama.use('/api', yolDosyalar);

@@ -1,0 +1,378 @@
+<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<title>Kitaplık · baskı bulma ve kitap boyutu denemeleri</title>
+<base href="../">
+<link rel="stylesheet" href="assets/fonts/fonts.css">
+<link rel="stylesheet" href="css/base.css">
+<link rel="stylesheet" href="css/ui.css">
+<link rel="stylesheet" href="css/book3d.css">
+<link rel="stylesheet" href="css/shelf.css">
+<link rel="stylesheet" href="css/reader.css">
+<link rel="stylesheet" href="css/writer.css">
+<link rel="stylesheet" href="css/tema.css">
+<style>
+ #rapor{position:fixed;inset:0 0 auto auto;width:560px;max-height:100vh;overflow:auto;
+        background:#0f1122;color:#EEEBDA;font:12px ui-monospace,Consolas,monospace;
+        padding:14px;z-index:9999;pointer-events:none}
+ .ok{color:#8fd18a}.hata{color:#ff9b7a}.bilgi{color:#9aa0c8}
+ pre{white-space:pre-wrap;margin:1px 0}
+</style>
+</head>
+<body>
+<div id="rapor"><h1 id="ust" style="font-size:15px;margin:0 0 10px">Hazırlanıyor…</h1><div id="cikti"></div></div>
+<div id="sahne"></div>
+
+<script>
+/* Panel gizliyken rAF akmıyor; pdf.js sayfa çizimi ona bağlı. */
+if (!window.__rafYama) {
+  window.__rafYama = true;
+  window.requestAnimationFrame = f => setTimeout(() => f(performance.now()), 16);
+  window.cancelAnimationFrame = t => clearTimeout(t);
+}
+const gercekAc = indexedDB.open.bind(indexedDB);
+indexedDB.open = (ad, s) => gercekAc(ad === 'kitaplik' ? 'kitaplik_deneme5' : ad, s);
+
+const cikti = document.getElementById('cikti');
+const oncekiDepo = {};
+let gecen = 0, kalan = 0;
+const bekle = ms => new Promise(c => setTimeout(c, ms));
+function yazSatir(s, m){ const p=document.createElement('pre'); p.className=s; p.textContent=m; cikti.appendChild(p); }
+function dogru(k, ad, ek){ if(k){gecen++; yazSatir('ok','OK  '+ad);} else {kalan++; yazSatir('hata','X   '+ad+(ek?'  → '+ek:''));} }
+async function kosulBekle(f, ms){ const b=Date.now()+(ms||6000); while(Date.now()<b){ try{ if(await f()) return true; }catch(h){} await bekle(100);} return false; }
+
+/* ---------- elle PDF kurucu ---------- */
+function pdfKur(icerik) {
+  const nesneler = [
+    '<</Type/Catalog/Pages 2 0 R>>',
+    '<</Type/Pages/Kids[3 0 R]/Count 1>>',
+    '<</Type/Page/Parent 2 0 R/MediaBox[0 0 400 600]/Contents 4 0 R/Resources<</Font<</F1 5 0 R>>>>>>',
+    '<</Length ' + icerik.length + '>>\nstream\n' + icerik + '\nendstream',
+    '<</Type/Font/Subtype/Type1/BaseFont/Helvetica>>'
+  ];
+  let s = '%PDF-1.4\n'; const yer = [];
+  nesneler.forEach((n, i) => { yer.push(s.length); s += (i + 1) + ' 0 obj\n' + n + '\nendobj\n'; });
+  const xref = s.length;
+  s += 'xref\n0 ' + (nesneler.length + 1) + '\n0000000000 65535 f \n';
+  yer.forEach(y => s += String(y).padStart(10, '0') + ' 00000 n \n');
+  s += 'trailer\n<</Size ' + (nesneler.length + 1) + '/Root 1 0 R>>\nstartxref\n' + xref + '\n%%EOF';
+  return new Uint8Array([...s].map(c => c.charCodeAt(0)));
+}
+function kunyeSayfasi(satirlar) {
+  let c = '';
+  satirlar.forEach((t, i) => {
+    c += 'BT /F1 11 Tf 40 ' + (540 - i * 22) + ' Td (' + t.replace(/[()]/g, '') + ') Tj ET\n';
+  });
+  return pdfKur(c);
+}
+
+async function uygulamayiYukle() {
+  const html = await (await fetch('index.html', { cache: 'no-store' })).text();
+  const belge = new DOMParser().parseFromString(html, 'text/html');
+  belge.querySelectorAll('script').forEach(s => s.remove());
+  document.getElementById('sahne').innerHTML = belge.body.innerHTML;
+
+  ['kitaplik.ayar','kitaplik.hesap','kitaplik.bekleyen','kitaplik.sozluk','kitaplik.kunye']
+    .forEach(a => { oncekiDepo[a] = localStorage.getItem(a); });
+  localStorage.setItem('kitaplik.ayar', JSON.stringify({ hareket: false }));
+  localStorage.removeItem('kitaplik.hesap');
+  localStorage.removeItem('kitaplik.kunye');
+
+  const sira = ['ui.js','ayarlar.js','store.js','api.js','senk.js','metin.js','gorsel.js',
+    'sayfagorsel.js','yazibicim.js','pdfyaz.js','ogren.js','hesap.js','pdfyukle.js',
+    'inceleme.js','kunye.js','book3d.js','shelf.js','ekle.js','reader.js','writer.js','app.js'];
+  for (const ad of sira) {
+    await new Promise((coz, red) => {
+      const s = document.createElement('script');
+      s.src = 'js/' + ad; s.onload = coz; s.onerror = () => red(new Error(ad));
+      document.head.appendChild(s);
+    });
+  }
+  await bekle(400);
+}
+async function testDbSil() {
+  return Promise.race([
+    new Promise(c => { const r = indexedDB.deleteDatabase('kitaplik_deneme5'); r.onsuccess=r.onerror=r.onblocked=()=>c('ok'); }),
+    bekle(1500).then(() => 'zaman aşımı')
+  ]);
+}
+</script>
+<script>
+/* Sahte kitap servisi: gerçek ağ yerine denetimli yanıt verir.
+   Yalnız openlibrary/googleapis adresleri yakalanır; geri kalan
+   (index.html, js dosyaları) gerçek sunucudan gelir. */
+const gercekFetch = window.fetch.bind(window);
+let servisYaniti = null;      /* {isbn: {...}, arama: [...]} */
+let cagriSayaci = 0;
+
+window.fetch = function (girdi, ayar) {
+  const url = String(typeof girdi === 'string' ? girdi : girdi.url);
+  if (!/openlibrary\.org|googleapis\.com|\/api\/kunye/.test(url)) return gercekFetch(girdi, ayar);
+  cagriSayaci++;
+
+  if (!servisYaniti) return Promise.resolve(new Response('{}', { status: 200, headers: { 'content-type': 'application/json' } }));
+
+  let govde = {};
+  const isbnE = /bibkeys=ISBN:([0-9Xx]+)/.exec(url);
+  if (isbnE) {
+    govde = servisYaniti.isbn ? { ['ISBN:' + isbnE[1]]: servisYaniti.isbn } : {};
+  } else if (/search\.json/.test(url)) {
+    govde = { docs: servisYaniti.arama || [] };
+  } else if (/\/api\/kunye/.test(url)) {
+    return Promise.resolve(new Response(JSON.stringify({ hata: { kod: 'yok', mesaj: 'sunucu kapalı' } }),
+      { status: 503, headers: { 'content-type': 'application/json' } }));
+  }
+  return Promise.resolve(new Response(JSON.stringify(govde),
+    { status: 200, headers: { 'content-type': 'application/json' } }));
+};
+
+(async function () {
+  try {
+    await testDbSil();
+    await uygulamayiYukle();
+
+    /* ---------- ISBN çözümleme ---------- */
+    yazSatir('bilgi', '--- ISBN okuma ve doğrulama ---');
+    dogru(KT.kunye.isbnGecerli('978-0-14-032872-1'), 'Geçerli ISBN-13 tanınıyor');
+    dogru(KT.kunye.isbnGecerli('0140328726'), 'Geçerli ISBN-10 tanınıyor');
+    dogru(!KT.kunye.isbnGecerli('9780140328722'), 'Sağlama toplamı bozuk ISBN reddediliyor');
+    const bulunanlar = KT.kunye.isbnBul('Kunye sayfasi\nISBN: 978-0-14-032872-1\nBaski 2019');
+    dogru(bulunanlar[0] === '9780140328721', 'Metinden ISBN çıkarıldı', JSON.stringify(bulunanlar));
+
+    /* ---------- 1) ISBN içeren PDF ---------- */
+    yazSatir('bilgi', '--- Test 1: ISBN içeren PDF ---');
+    const pdf1 = await KT.pdf.ac(kunyeSayfasi([
+      'Fantastic Mr. Fox', 'Roald Dahl', 'Puffin Yayinlari',
+      'ISBN: 978-0-14-032872-1', '3. Baski, 1988', 'Cilt II'
+    ]).buffer);
+    const b1 = await KT.kunye.pdftenCikar(pdf1, { baslik: 'Fantastic Mr. Fox', yazar: 'Roald Dahl' });
+    dogru(b1.isbnler[0] === '9780140328721', 'ISBN bulundu', JSON.stringify(b1.isbnler));
+    dogru(/Puffin/i.test(b1.yayinevi || ''), 'Yayınevi bulundu', b1.yayinevi);
+    dogru(b1.yil === 1988, 'Yayın yılı bulundu', String(b1.yil));
+    dogru(b1.baski === '3. Baskı', 'Baskı bilgisi bulundu', b1.baski);
+    dogru(b1.cilt === 'Cilt II', 'Cilt bilgisi bulundu', b1.cilt);
+    dogru(b1.sayfaSayisi === 1, 'Sayfa sayısı okundu', String(b1.sayfaSayisi));
+
+    servisYaniti = {
+      isbn: { title: 'Fantastic Mr. Fox', authors: [{ name: 'Roald Dahl' }],
+              publishers: [{ name: 'Puffin' }], publish_date: 'October 1, 1988',
+              number_of_pages: 96, cover: { large: 'https://covers.openlibrary.org/b/id/1-L.jpg' } },
+      arama: []
+    };
+    const s1 = await KT.kunye.baskiBulmayaCalis(pdf1, { baslik: 'Fantastic Mr. Fox', yazar: 'Roald Dahl' });
+    dogru(s1.bulundu === true, 'Baskı bulundu', JSON.stringify(s1).slice(0, 120));
+    dogru(s1.skor === KT.kunye.GUVEN.isbn, 'ISBN eşleşmesi en yüksek güveni verdi', String(s1.skor));
+    dogru(s1.gerekce === 'isbn', 'Gerekçe ISBN', s1.gerekce);
+    dogru(!!s1.baski.onKapak, 'Ön kapak adresi geldi', s1.baski.onKapak);
+    dogru(s1.baski.arkaKapak === null, 'Arka kapak yok → null (başka baskıdan alınmadı)');
+
+    /* ---------- önbellek ---------- */
+    const oncekiCagri = cagriSayaci;
+    await KT.kunye.baskiBulmayaCalis(pdf1, { baslik: 'Fantastic Mr. Fox', yazar: 'Roald Dahl' });
+    dogru(cagriSayaci === oncekiCagri, 'İkinci arama önbellekten geldi (API\u0027ye gidilmedi)',
+      oncekiCagri + ' → ' + cagriSayaci);
+
+    /* ---------- 2) ISBN içermeyen PDF ---------- */
+    yazSatir('bilgi', '--- Test 2: ISBN içermeyen PDF ---');
+    KT.kunye.onbellegiTemizle();
+    const pdf2 = await KT.pdf.ac(kunyeSayfasi([
+      'Tutunamayanlar', 'Oguz Atay', 'Iletisim Yayinlari', '2020'
+    ]).buffer);
+    servisYaniti = {
+      isbn: null,
+      arama: [{ title: 'Tutunamayanlar', author_name: ['Oğuz Atay'],
+                publisher: ['İletişim Yayınları'], first_publish_year: 2020,
+                isbn: ['9789750718533'], cover_i: 42, number_of_pages_median: 724 }]
+    };
+    const s2 = await KT.kunye.baskiBulmayaCalis(pdf2, { baslik: 'Tutunamayanlar', yazar: 'Oğuz Atay' });
+    dogru(s2.bulundu === true, 'ISBN olmadan ad+yazar+yayınevi+yıl ile bulundu',
+      JSON.stringify({ skor: s2.skor, gerekce: s2.gerekce }));
+    dogru(s2.skor >= KT.kunye.ESIK_KULLAN, 'Güven eşiğin üstünde', String(s2.skor));
+    dogru(s2.skor < KT.kunye.GUVEN.isbn, 'ISBN eşleşmesinden düşük güven', String(s2.skor));
+
+    /* ---------- 3) Farklı baskı karışmasın ---------- */
+    yazSatir('bilgi', '--- Test 3: farklı baskı kullanılmıyor ---');
+    KT.kunye.onbellegiTemizle();
+    servisYaniti = {
+      isbn: null,
+      /* Aynı kitap ama BAŞKA baskı: farklı yayınevi, farklı yıl, farklı ISBN */
+      arama: [{ title: 'Tutunamayanlar', author_name: ['Oğuz Atay'],
+                publisher: ['Başka Yayınevi'], first_publish_year: 1972,
+                isbn: ['9789999999999'], cover_i: 77 }]
+    };
+    const s3 = await KT.kunye.baskiBulmayaCalis(pdf2, { baslik: 'Tutunamayanlar', yazar: 'Oğuz Atay' });
+    dogru(s3.bulundu === false, 'Farklı baskı yeterli güven vermedi, kullanılmadı',
+      JSON.stringify({ bulundu: s3.bulundu }));
+
+    const puan = KT.kunye.guvenSkoru(
+      { ad: 'Tutunamayanlar', yazar: 'Oğuz Atay', yayinevi: 'İletişim', yil: 2020, isbnler: [] },
+      { ad: 'Tutunamayanlar', yazarlar: ['Oğuz Atay'], yayinevleri: ['Başka Yayınevi'], yil: 1972, isbnler: [] }
+    );
+    dogru(puan.skor < KT.kunye.ESIK_KULLAN,
+      'Yayınevi ve yıl uymayınca skor eşiğin altında', JSON.stringify(puan));
+
+    /* Yalnız ada göre bulunan sonuç düşük güven */
+    const puanAd = KT.kunye.guvenSkoru(
+      { ad: 'Sefiller', yazar: 'Victor Hugo', yayinevi: '', yil: null, isbnler: [] },
+      { ad: 'Sefiller', yazarlar: ['Baska Yazar'], yayinevleri: [], yil: null, isbnler: [] }
+    );
+    dogru(puanAd.skor === KT.kunye.GUVEN.adYalniz && puanAd.skor < KT.kunye.ESIK_KULLAN,
+      'Yalnız ad eşleşmesi düşük güven ve kullanılmıyor', JSON.stringify(puanAd));
+
+    /* ---------- 4) Metadata'sı eksik PDF ---------- */
+    yazSatir('bilgi', '--- Test 4: künyesi eksik PDF ---');
+    KT.kunye.onbellegiTemizle();
+    const pdf4 = await KT.pdf.ac(kunyeSayfasi(['sadece bir satir metin']).buffer);
+    const b4 = await KT.kunye.pdftenCikar(pdf4, {});
+    dogru(b4.isbnler.length === 0, 'ISBN yok');
+    dogru(!b4.yayinevi, 'Yayınevi yok');
+    const s4 = await KT.kunye.baskiBulmayaCalis(pdf4, {});
+    dogru(s4 && s4.bulundu === false, 'Eksik künyede çökmeden "bulunamadı" döndü',
+      JSON.stringify(s4 && s4.bulundu));
+
+    /* ---------- 5) Kitap bulunamayan PDF ---------- */
+    yazSatir('bilgi', '--- Test 5: kitap bulunamıyor ---');
+    KT.kunye.onbellegiTemizle();
+    servisYaniti = { isbn: null, arama: [] };
+    const s5 = await KT.kunye.baskiBulmayaCalis(pdf2, { baslik: 'Tutunamayanlar', yazar: 'Oğuz Atay' });
+    dogru(s5.bulundu === false, 'Sonuç yokken "bulunamadı"');
+    dogru(!!s5.bilgi, 'PDF künyesi yine de döndü (kitapta saklanacak)');
+
+    /* Servis çökerse de yükleme düşmemeli */
+    window.fetch = function (girdi, ayar) {
+      const url = String(typeof girdi === 'string' ? girdi : girdi.url);
+      if (/openlibrary\.org|googleapis\.com|\/api\/kunye/.test(url)) return Promise.reject(new TypeError('Failed to fetch'));
+      return gercekFetch(girdi, ayar);
+    };
+    KT.kunye.onbellegiTemizle();
+    const s5b = await KT.kunye.baskiBulmayaCalis(pdf2, { baslik: 'Tutunamayanlar', yazar: 'Oğuz Atay' });
+    dogru(s5b && s5b.bulundu === false, 'Servis çökünce de çökmedi, güvenli sonuç döndü');
+
+    /* ---------- 6) 3B kitap: üç yüz ---------- */
+    yazSatir('bilgi', '--- Test 6: arka kapak ve sırt yüzleri ---');
+    const kitapOrnek = { id: 'x1', ad: 'Deneme', yazar: 'Y', sayfaSayisi: 300, oran: .7, renk: '#334', tur: 'pdf' };
+    const fig1 = KT.kitap3d.yap(kitapOrnek, { boy: 200 });
+    dogru(!!fig1.querySelector('.kk--arka'), 'Arka kapak yüzü var');
+    dogru(!!fig1.querySelector('.kk--sirt'), 'Sırt yüzü var');
+    dogru(!fig1.querySelector('.kk--arka img'), 'Görsel yokken arka kapağa resim konmadı');
+    dogru(!!fig1.querySelector('.kk--sirt .sirt__yazi'), 'Sırt yazısı mevcut sistemdeki gibi çizildi');
+
+    const fig2 = KT.kitap3d.yap(kitapOrnek, {
+      boy: 200,
+      kapakUrl: 'data:image/gif;base64,R0lGODlhAQABAAAAACw=',
+      arkaKapakUrl: 'data:image/gif;base64,R0lGODlhAQABAAAAACw=',
+      sirtUrl: 'data:image/gif;base64,R0lGODlhAQABAAAAACw='
+    });
+    dogru(!!fig2.querySelector('.kk--arka img.kapak-resmi--arka'), 'Arka kapak görseli yüze kondu');
+    dogru(!!fig2.querySelector('.kk--sirt img.kapak-resmi--sirt'), 'Sırt görseli yüze kondu');
+    dogru(!fig2.querySelector('.kk--sirt .sirt__yazi'), 'Gerçek sırt varken yazılı sırt çizilmedi');
+    dogru(!!fig2.querySelector('.kk--on img.kapak-resmi'), 'Ön kapak görseli yerinde');
+
+    /* ---------- 7) Kitap boyutu (estetik) ---------- */
+    yazSatir('bilgi', '--- Test 7: kalınlık ve boy ayarı ---');
+    const S = KT.kitap3d.SINIR;
+    dogru(S && S.kalinlikEnAz > 0 && S.kalinlikEnCok > S.kalinlikEnAz, 'Kalınlık sınırları tanımlı',
+      JSON.stringify(S));
+    dogru(KT.kitap3d.kalinlikCarpani({ kalinlikCarpani: 99 }) === S.kalinlikEnCok,
+      'Aşırı kalınlık üst sınıra kırpıldı');
+    dogru(KT.kitap3d.kalinlikCarpani({ kalinlikCarpani: 0.01 }) === S.kalinlikEnAz,
+      'Aşırı incelik alt sınıra kırpıldı');
+    dogru(KT.kitap3d.boyCarpani({}) === 1, 'Ayar yokken çarpan 1 (mevcut davranış)');
+
+    const kalin = { id: 'k1', ad: 'K', sayfaSayisi: 1200, oran: .7, renk: '#334', tur: 'pdf' };
+    const normal = KT.kitap3d.yap(kalin, { boy: 200 });
+    const ince = KT.kitap3d.yap(Object.assign({}, kalin, { kalinlikCarpani: 0.4 }), { boy: 200 });
+    const d1 = parseFloat(normal.style.getPropertyValue('--bd'));
+    const d2 = parseFloat(ince.style.getPropertyValue('--bd'));
+    dogru(d2 < d1, '1200 sayfalık kitap ince görünebiliyor', d1 + 'px → ' + d2 + 'px');
+    dogru(d2 >= 6, 'Çok inceyken bile sırt görünür kalıyor', d2 + 'px');
+
+    const uzun = KT.kitap3d.yap(Object.assign({}, kalin, { boyCarpani: 1.3 }), { boy: 200 });
+    dogru(parseFloat(uzun.style.getPropertyValue('--bh')) > 200, 'Boy çarpanı uygulanıyor',
+      uzun.style.getPropertyValue('--bh'));
+
+    /* Sayfa sayısı DEĞİŞMİYOR */
+    await KT.depo.kaydet(Object.assign({}, kalin, { id: 'kitap-boyut', kalinlikCarpani: 0.4, boyCarpani: 1.2 }));
+    const geri = await KT.depo.kitap('kitap-boyut');
+    dogru(geri.sayfaSayisi === 1200, 'Boyut ayarı sayfa sayısını değiştirmedi', String(geri.sayfaSayisi));
+    dogru(geri.kalinlikCarpani === 0.4 && geri.boyCarpani === 1.2, 'Çarpanlar kitapta saklandı');
+
+    /* ---------- 8) Arka kapak / sırt görseli içe aktarma ---------- */
+    yazSatir('bilgi', '--- Test 8: kendi görselini ekleme ---');
+    const minikPng = await (await fetch('data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==')).blob();
+    await KT.depo.dosyaYaz('kitap-boyut', { arkaKapak: minikPng, sirt: minikPng });
+    const dosyalar = await KT.depo.dosya('kitap-boyut');
+    dogru(!!dosyalar.arkaKapak && !!dosyalar.sirt, 'Arka kapak ve sırt görselleri saklandı');
+
+    await KT.raf.yenile();
+    await bekle(300);
+    KT.git('detay', 'kitap-boyut');
+    await kosulBekle(() => document.querySelector('#detayKitap .kitap3d'), 6000);
+    await bekle(400);
+    const sahneKitap = document.querySelector('#detayKitap .kitap3d');
+    dogru(!!sahneKitap.querySelector('.kk--arka img'), 'Detayda arka kapak görseli kullanıldı');
+    dogru(!!sahneKitap.querySelector('.kk--sirt img'), 'Detayda sırt görseli kullanıldı');
+
+    /* Boyut penceresi */
+    const boyutD = [...document.querySelectorAll('#detayBilgi .dugme')].find(d => /Boyut/.test(d.textContent));
+    dogru(!!boyutD, 'Detayda "Boyut" düğmesi var');
+    boyutD.click();
+    await kosulBekle(() => document.querySelector('#perde .olcu-satir'), 5000);
+    const kaydiraclar = document.querySelectorAll('#perde .olcu-satir input[type="range"]');
+    dogru(kaydiraclar.length === 2, 'Kalınlık ve boy kaydıraçları açıldı', String(kaydiraclar.length));
+    dogru(parseFloat(kaydiraclar[0].min) === S.kalinlikEnAz && parseFloat(kaydiraclar[0].max) === S.kalinlikEnCok,
+      'Kalınlık kaydıracı sınırlarla kısıtlı', kaydiraclar[0].min + '–' + kaydiraclar[0].max);
+    dogru(parseFloat(kaydiraclar[1].min) === S.boyEnAz && parseFloat(kaydiraclar[1].max) === S.boyEnCok,
+      'Boy kaydıracı sınırlarla kısıtlı', kaydiraclar[1].min + '–' + kaydiraclar[1].max);
+    dogru(/sayfa sayısı/i.test(document.querySelector('#perde').textContent),
+      'Sayfa sayısının değişmediği kullanıcıya yazılı olarak söyleniyor');
+    dogru(!!document.querySelector('#perde .olcu-oniz .kitap3d'), 'Canlı önizleme çizildi');
+    KT.kipKapat();
+    await bekle(200);
+
+    /* Arka kapak düğmeleri de yerinde mi? */
+    KT.git('detay', 'kitap-boyut');
+    await kosulBekle(() => document.querySelector('#detayBilgi .dugme'), 5000);
+    const etiketler = [...document.querySelectorAll('#detayBilgi .dugme')].map(d => d.textContent.trim());
+    dogru(etiketler.some(t => /Arka kapak/.test(t)), 'Arka kapak içe aktarma düğmesi var', JSON.stringify(etiketler));
+    dogru(etiketler.some(t => /Kitap sırtı/.test(t)), 'Kitap sırtı içe aktarma düğmesi var');
+    dogru(etiketler.some(t => /Kapağı değiştir/.test(t)), 'Mevcut kapak düğmesi duruyor');
+
+    /* ---------- 9) Gerçek servisle duman testi ---------- */
+    yazSatir('bilgi', '--- Test 9: gerçek Open Library (ağ) ---');
+    window.fetch = gercekFetch;
+    KT.kunye.onbellegiTemizle();
+    const pdfGercek = await KT.pdf.ac(kunyeSayfasi([
+      'Fantastic Mr. Fox', 'Roald Dahl', 'ISBN 978-0-14-032872-1'
+    ]).buffer);
+    const sGercek = await KT.kunye.baskiBulmayaCalis(pdfGercek, { baslik: 'Fantastic Mr. Fox', yazar: 'Roald Dahl' });
+    dogru(sGercek.bulundu === true, 'Gerçek serviste ISBN ile baskı bulundu',
+      JSON.stringify({ b: sGercek.bulundu, s: sGercek.skor }));
+    dogru(sGercek.bulundu && /covers\.openlibrary\.org/.test(sGercek.baski.onKapak || ''),
+      'Gerçek kapak adresi geldi', sGercek.bulundu && sGercek.baski.onKapak);
+
+  } catch (h) {
+    kalan++;
+    yazSatir('hata', 'ÇÖKME: ' + (h && h.stack || h));
+  }
+
+  try {
+    window.fetch = gercekFetch;
+    await testDbSil();
+    Object.keys(oncekiDepo).forEach(a => {
+      if (oncekiDepo[a] === null) localStorage.removeItem(a);
+      else localStorage.setItem(a, oncekiDepo[a]);
+    });
+    yazSatir('bilgi', '--- temizlendi ---');
+  } catch (h) { yazSatir('hata', 'Temizlik: ' + h.message); }
+
+  const ust = document.getElementById('ust');
+  ust.textContent = kalan ? (kalan + ' başarısız / ' + (gecen + kalan) + ' denetim')
+                          : ('Hepsi geçti · ' + gecen + ' denetim');
+  ust.className = kalan ? 'hata' : 'ok';
+  window.__sonuc = { gecen, kalan };
+})();
+</script>
+</body>
+</html>

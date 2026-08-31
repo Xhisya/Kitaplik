@@ -45,6 +45,23 @@ window.KT = window.KT || {};
     return RENKLER[i].kod;
   }
 
+  /* ---------- ölçü çarpanları ----------
+     Kullanıcı rafta kitabın kalınlığını ve boyunu estetik olarak
+     ayarlayabiliyor. Bu SAYFA SAYISINI DEĞİŞTİRMEZ: 1200 sayfalık bir
+     kitap ince görünebilir, içindeki sayfa sayısı aynı kalır. Sınırlar
+     rafın düzeni bozulmasın diye dar tutuldu. */
+  var KALINLIK_EN_AZ = 0.4, KALINLIK_EN_COK = 2;
+  var BOY_EN_AZ = 0.75, BOY_EN_COK = 1.3;
+
+  function carpan(deger, enAz, enCok) {
+    var s = Number(deger);
+    if (!isFinite(s) || s <= 0) return 1;
+    return Math.min(enCok, Math.max(enAz, s));
+  }
+
+  function kalinlikCarpani(kitap) { return carpan(kitap && kitap.kalinlikCarpani, KALINLIK_EN_AZ, KALINLIK_EN_COK); }
+  function boyCarpani(kitap) { return carpan(kitap && kitap.boyCarpani, BOY_EN_AZ, BOY_EN_COK); }
+
   /* ---------- kapak yüzeyi ---------- */
   function kapakIcerigi(kitap, kapakUrl) {
     if (kapakUrl) {
@@ -67,20 +84,37 @@ window.KT = window.KT || {};
   }
 
   /**
+   * Bir yüze görsel yerleştirir. Görsel yüklenemezse (adres ölmüş, ağ yok)
+   * öğe sessizce kaldırılır ve altındaki mevcut tasarım görünür — yani
+   * hiçbir koşulda boş bir yüz kalmaz.
+   */
+  function yuzeGorsel(yuz, url, sinif) {
+    if (!url) return;
+    var resim = KT.el('img', { sinif: sinif || 'kapak-resmi', src: url, alt: '', draggable: 'false' });
+    resim.referrerPolicy = 'no-referrer';
+    resim.onerror = function () { resim.remove(); };
+    yuz.appendChild(resim);
+    yuz.classList.add('kk--resimli');
+  }
+
+  /**
    * 3B kitap öğesi üretir.
    * @param {Object} kitap {id, ad, yazar, sayfaSayisi, renk, tur}
    * @param {Object} ayar  {boy, en, kalinlikOlcek, kapakUrl, durgun, yaprakli, golge}
    */
   function yap(kitap, ayar) {
     ayar = ayar || {};
-    var boy = ayar.boy || 260;
+    /* Kullanıcının boy ayarı, çağıranın verdiği boya çarpan olarak biner. */
+    var boy = Math.round((ayar.boy || 260) * boyCarpani(kitap));
     /* Genişlik kitabın kendi en/boy oranından gelir: PDF eklenince ilk sayfanın
        oranı kaydedilir, böylece kapak görseli kırpılmadan yüzüne oturur. */
     var oran = Math.max(0.42, Math.min(1.4, ayar.oran || kitap.oran || 0.67));
     var en = ayar.en || Math.round(boy * oran);
-    var derin = ayar.derinlik || KT.kalinlik(kitap.sayfaSayisi, ayar.kalinlikOlcek || 1);
+    var derin = ayar.derinlik ||
+      KT.kalinlik(kitap.sayfaSayisi, (ayar.kalinlikOlcek || 1) * kalinlikCarpani(kitap));
     /* çok kalın ciltler kapak genişliğini geçmesin — inandırıcı kalsın */
     derin = Math.min(derin, Math.round(en * 0.62));
+    derin = Math.max(6, derin);
     var renk = renkSec(kitap);
     var acik = KT.aciklik(renk) > 0.55;          /* açık kapakta sırt yazısı koyu olmalı */
 
@@ -106,11 +140,21 @@ window.KT = window.KT || {};
        ve eksik yüzlerin yerinde kitabın içine bakan boşluklar açılıyordu. */
     var sade = !!ayar.sade;
 
-    govde.appendChild(KT.el('div', { sinif: 'kk kk--arka' }));
+    /* --- arka kapak ---
+       Gerçek baskının arka kapağı bulunduysa (ya da kullanıcı kendi
+       görselini eklediyse) o kullanılır. Bulunamadıysa BAŞKA BİR BASKININ
+       arka kapağı ASLA konmaz; mevcut nötr cilt yüzeyi olduğu gibi kalır. */
+    var arka = KT.el('div', { sinif: 'kk kk--arka' });
+    yuzeGorsel(arka, ayar.arkaKapakUrl, 'kapak-resmi kapak-resmi--arka');
+    govde.appendChild(arka);
 
-    /* sırt */
+    /* --- sırt ---
+       Gerçek sırt görseli varsa yüze serilir; yoksa mevcut sistemdeki
+       yazılı sırt tasarımı çalışır. */
     var sirt = KT.el('div', { sinif: 'kk kk--sirt' });
-    if (derin >= 18) {
+    if (ayar.sirtUrl) {
+      yuzeGorsel(sirt, ayar.sirtUrl, 'kapak-resmi kapak-resmi--sirt');
+    } else if (derin >= 18) {
       sirt.appendChild(KT.el('span', { sinif: 'sirt__yazi', metin: KT.kisalt(kitap.ad || 'Adsız', 34) }));
     }
     govde.appendChild(sirt);
@@ -233,7 +277,12 @@ window.KT = window.KT || {};
     dondur: dondur,
     RENKLER: RENKLER,
     renkSec: renkSec,
-    koyulastir: koyulastir
+    koyulastir: koyulastir,
+    /* Estetik ölçü sınırları — arayüz kaydıraçları bunları kullanır */
+    SINIR: { kalinlikEnAz: KALINLIK_EN_AZ, kalinlikEnCok: KALINLIK_EN_COK,
+             boyEnAz: BOY_EN_AZ, boyEnCok: BOY_EN_COK },
+    kalinlikCarpani: kalinlikCarpani,
+    boyCarpani: boyCarpani
   };
 
 })(window.KT);

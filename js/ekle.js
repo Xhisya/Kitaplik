@@ -167,7 +167,12 @@ window.KT = window.KT || {};
       sayfalar: null,              /* PDF'ten çıkarılan metin, sayfa sayfa */
       olcum: null,                 /* harf sayısı / yoğunluk */
       icerik: 'metin',             /* metin | gorsel (taranmış ya da karmaşık PDF) */
-      inceleme: null               /* KT.inceleme.incele sonucu: yol, sebep, özet */
+      inceleme: null,              /* KT.inceleme.incele sonucu: yol, sebep, özet */
+      baski: null,                 /* KT.kunye.baskiBulmayaCalis sonucu */
+      isbn: '', yayinevi: '', yayinYili: null, baskiNotu: '', ciltNotu: '',
+      onKapakUrl: null, arkaKapakUrl: null, sirtUrl: null,
+      baskiKaynak: null, baskiSkor: null,
+      kapakUrl2: null              /* bulunan baskının kapak adresi (önizleme) */
     };
     var renkSatiri = null;
 
@@ -181,6 +186,16 @@ window.KT = window.KT || {};
         '</div>' +
         '<div class="ilerle"><div class="ilerle__dolu"></div></div>' +
         '<div class="donusum__not">PDF\'teki harfler okunup boş bir cilde baştan yazılıyor.</div>'
+    });
+
+    /* baskı arama durumu — dönüştürme kutusuyla aynı görsel dil */
+    var baskiKutusu = el('div', {
+      sinif: 'donusum donusum--baski', stil: 'display:none',
+      html:
+        '<div class="donusum__ust">' +
+          '<span class="donusum__ad">Kitap bilgileri aranıyor…</span>' +
+        '</div>' +
+        '<div class="donusum__not">PDF\'teki ISBN ve künye okunuyor.</div>'
     });
 
     var oniz = onizlemeKur('Sürükleyerek döndür · tıklayarak aç');
@@ -198,7 +213,7 @@ window.KT = window.KT || {};
         /* model, PDF'in ilk sayfasının en/boy oranıyla kurulur */
         oran: veri.kunye ? veri.kunye.oran : 0.707,
         renk: veri.renk, tur: 'pdf'
-      }, veri.kapakUrl);
+      }, veri.kapakUrl2 || veri.kapakUrl);
     }
 
     /* --- adım 1: dosya --- */
@@ -232,7 +247,13 @@ window.KT = window.KT || {};
         /* varsayılan kapak: PDF'in ilk sayfası (kapak PDF'teki hâliyle kalır) */
         return kapakIlkSayfa();
       }).then(function () {
-        return metneCevir();
+        /* Metne çevirme ve baskı arama birbirinden bağımsız; paralel
+           koşuyorlar ki kullanıcı ikisini arka arkaya beklemesin.
+           Baskı araması hata verse bile metne çevirme sürüyor. */
+        return Promise.all([
+          metneCevir(),
+          baskiyiAra().catch(function () { return null; })
+        ]);
       }).catch(function (h) {
         console.error(h);
         alan.yaz('PDF açılamadı', h.message || 'Dosya bozuk olabilir; başka bir PDF dene.', false);
@@ -348,6 +369,102 @@ window.KT = window.KT || {};
       donusum.classList.toggle('uyari', !!uyari);
     }
 
+
+    /* ------------------------------------------------------------
+       Gerçek baskıyı bulma
+       ------------------------------------------------------------
+       PDF'in hangi kitaba ve hangi baskıya ait olduğu aranır. Bulunursa
+       3B kitap o baskının gerçek kapağıyla kurulur. Bulunamazsa HİÇBİR
+       ŞEY değişmez: PDF'in ilk sayfası kapak olarak kullanılmaya devam
+       eder. Arama yüklemeyi bekletmez; kendi satırında ilerler ve
+       başarısız olursa sessizce geçilir.
+       ------------------------------------------------------------ */
+    function baskiyiAra() {
+      if (!veri.belge || !window.KT.kunye) return Promise.resolve();
+      baskiYaz('Kitap bilgileri aranıyor…', 'ISBN ve künye okunuyor.', 'ariyor');
+
+      return KT.kunye.baskiBulmayaCalis(veri.belge, veri.kunye, function (durumMetni) {
+        baskiYaz(durumMetni, 'Kitap servislerinde eşleşme aranıyor.', 'ariyor');
+      }).then(function (sonuc) {
+        veri.baski = sonuc;
+
+        /* PDF'ten okunan künye alanları her hâlükârda kaydedilir:
+           baskı bulunamasa da ISBN/yayınevi/yıl bilgisi kitapta dursun. */
+        var b = sonuc && sonuc.bilgi;
+        if (b) {
+          veri.isbn = (b.isbnler && b.isbnler[0]) || '';
+          veri.yayinevi = b.yayinevi || '';
+          veri.yayinYili = b.yil || null;
+          veri.baskiNotu = b.baski || '';
+          veri.ciltNotu = b.cilt || '';
+          if (!veri.ad && b.ad) { veri.ad = b.ad; onizYenile(); }
+        }
+
+        if (!sonuc || !sonuc.bulundu) {
+          baskiYaz('Kitap baskısı bulunamadı',
+            'Kapak PDF\u0027in ilk sayfasından oluşturuluyor.', 'yok');
+          return null;
+        }
+
+        var k = sonuc.baski;
+        veri.onKapakUrl = k.onKapak || null;
+        veri.arkaKapakUrl = k.arkaKapak || null;   /* çoğu serviste yok → null kalır */
+        veri.sirtUrl = null;                        /* gerçek sırt görseli sunan servis yok */
+        veri.baskiKaynak = k.kaynak;
+        veri.baskiSkor = sonuc.skor;
+        if (k.isbnler && k.isbnler[0] && !veri.isbn) veri.isbn = k.isbnler[0];
+        if (!veri.yayinevi && k.yayinevleri && k.yayinevleri[0]) veri.yayinevi = k.yayinevleri[0];
+        if (!veri.yayinYili && k.yil) veri.yayinYili = k.yil;
+
+        var kimlik = [k.yayinevleri && k.yayinevleri[0], k.yil].filter(Boolean).join(' · ');
+        baskiYaz('Kitap baskısı bulundu',
+          (kimlik ? kimlik + ' — ' : '') + 'eşleşme: ' + sonuc.gerekce +
+          ' (%' + sonuc.skor + ')', 'bulundu');
+
+        /* Bulunan kapak, PDF'in ilk sayfasının yerine geçer; PDF kapağı
+           yedek olarak duruyor (görsel yüklenemezse ona dönülür). */
+        return baskiKapaginiAl(k.onKapak);
+      }).catch(function (h) {
+        console.warn('[künye] arama başarısız:', h && h.message);
+        baskiYaz('Kitap baskısı bulunamadı',
+          'Kapak PDF\u0027in ilk sayfasından oluşturuluyor.', 'yok');
+        return null;
+      });
+    }
+
+    /**
+     * Bulunan baskının kapağını önizlemede kullanır.
+     * Görsel PROJEYE KOPYALANMAZ: yalnız adresi saklanır ve doğrudan
+     * servisin sunucusundan gösterilir (kullanım şartlarına uygun yol).
+     */
+    function baskiKapaginiAl(url) {
+      if (!url) return Promise.resolve();
+      return new Promise(function (coz) {
+        var deneme = new Image();
+        deneme.referrerPolicy = 'no-referrer';
+        deneme.onload = function () {
+          veri.kapakTipi = 'baski';
+          veri.kapakUrl2 = url;
+          onizYenile();
+          coz();
+        };
+        deneme.onerror = function () {
+          /* Adres açılmadı: mevcut PDF kapağı olduğu gibi kalsın. */
+          veri.onKapakUrl = null;
+          coz();
+        };
+        deneme.src = url;
+      });
+    }
+
+    function baskiYaz(ad, not, sinif) {
+      baskiKutusu.style.display = '';
+      KT.$('.donusum__ad', baskiKutusu).textContent = ad;
+      KT.$('.donusum__not', baskiKutusu).textContent = not;
+      baskiKutusu.classList.remove('ariyor', 'bulundu', 'yok');
+      if (sinif) baskiKutusu.classList.add(sinif);
+    }
+
     function kapakIlkSayfa() {
       if (!veri.belge) return Promise.resolve();
       return KT.pdf.kapakUret(veri.belge, 700).then(function (s) {
@@ -448,7 +565,22 @@ window.KT = window.KT || {};
         renk: veri.renk,
         kapakTipi: veri.kapakTipi,
         okunanSayfa: 1,
-        olusturma: Date.now()
+        olusturma: Date.now(),
+
+        /* PDF'ten okunan künye — baskı bulunamasa da saklanır */
+        isbn: veri.isbn || null,
+        yayinevi: veri.yayinevi || null,
+        yayinYili: veri.yayinYili || null,
+        baskiNotu: veri.baskiNotu || null,
+        ciltNotu: veri.ciltNotu || null,
+
+        /* Bulunan baskının görsel adresleri. Görseller projeye
+           kopyalanmaz; servisin sunucusundan gösterilir. */
+        onKapakUrl: veri.onKapakUrl || null,
+        arkaKapakUrl: veri.arkaKapakUrl || null,
+        sirtUrl: veri.sirtUrl || null,
+        baskiKaynak: veri.baskiKaynak || null,
+        baskiSkor: veri.baskiSkor || null
       };
 
       KT.depo.kaydet(kitap)
@@ -479,7 +611,7 @@ window.KT = window.KT || {};
     /* --- kip --- */
     ayrinti.appendChild(form);
 
-    var sol = el('div', null, alan, donusum, ayrinti,
+    var sol = el('div', null, alan, donusum, baskiKutusu, ayrinti,
       el('div', { sinif: 'detay__dugmeler', stil: 'margin-top:26px' },
         el('button', { sinif: 'dugme dugme--hayalet', metin: 'Vazgeç', onclick: function () { KT.kipKapat(); } }),
         kaydetD));

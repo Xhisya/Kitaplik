@@ -17,20 +17,49 @@ window.KT = window.KT || {};
 
   var ROMEN = ['I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X', 'XI', 'XII'];
 
-  /* ---------- kapak görselleri ---------- */
+  /* ---------- kapak görselleri ----------
+     Bir kitabın üç yüzü olabiliyor: ön kapak, arka kapak, sırt.
+     Öncelik sırası her yüz için aynı:
+       1. kullanıcının kendi yüklediği görsel (IndexedDB'deki blob)
+       2. bulunan gerçek baskının görsel adresi (kitap kaydındaki URL)
+       3. hiçbiri → mevcut cilt tasarımı çizilir
+     Blob'lar için nesne adresi üretiliyor; kitap rafından düşerken
+     kapakUnut ile geri veriliyor. */
   function kapakUrl(id) {
     if (Object.prototype.hasOwnProperty.call(durum.kapaklar, id)) {
       return Promise.resolve(durum.kapaklar[id]);
     }
-    return KT.depo.dosya(id).then(function (d) {
-      var u = (d && d.kapak) ? URL.createObjectURL(d.kapak) : null;
-      durum.kapaklar[id] = u;
-      return u;
-    }).catch(function () { durum.kapaklar[id] = null; return null; });
+    return Promise.all([KT.depo.dosya(id), KT.depo.kitap(id)]).then(function (c) {
+      var d = c[0] || {}, k = c[1] || {};
+      var yuzler = {
+        on: d.kapak ? URL.createObjectURL(d.kapak) : (k.onKapakUrl || null),
+        arka: d.arkaKapak ? URL.createObjectURL(d.arkaKapak) : (k.arkaKapakUrl || null),
+        sirt: d.sirt ? URL.createObjectURL(d.sirt) : (k.sirtUrl || null),
+        yerel: { on: !!d.kapak, arka: !!d.arkaKapak, sirt: !!d.sirt }
+      };
+      durum.kapaklar[id] = yuzler;
+      return yuzler;
+    }).catch(function () {
+      durum.kapaklar[id] = { on: null, arka: null, sirt: null, yerel: {} };
+      return durum.kapaklar[id];
+    });
+  }
+
+  /** Kitabın ön kapak adresi (eski çağrılar için kısayol). */
+  function onKapak(id) {
+    var y = durum.kapaklar[id];
+    return y ? y.on : null;
   }
 
   function kapakUnut(id) {
-    if (durum.kapaklar[id]) URL.revokeObjectURL(durum.kapaklar[id]);
+    var y = durum.kapaklar[id];
+    if (y && y.yerel) {
+      /* Yalnız bizim ürettiğimiz nesne adresleri geri verilir; uzak
+         URL'ler revoke edilmez. */
+      if (y.yerel.on && y.on) URL.revokeObjectURL(y.on);
+      if (y.yerel.arka && y.arka) URL.revokeObjectURL(y.arka);
+      if (y.yerel.sirt && y.sirt) URL.revokeObjectURL(y.sirt);
+    }
     delete durum.kapaklar[id];
   }
 
@@ -327,9 +356,14 @@ window.KT = window.KT || {};
          belirmeyi beklemek gerekmesin */
       stil: 'animation-delay:' + Math.min(700, sira * 45) + 'ms'
     });
+    /* Üç yüz de veriliyor: ön kapak, arka kapak, sırt. Yoksa null gider
+       ve mevcut cilt tasarımı çizilir. */
+    var yuzler = durum.kapaklar[kitap.id] || {};
     var fig = KT.kitap3d.yap(kitap, {
       boy: boy,
-      kapakUrl: durum.kapaklar[kitap.id],
+      kapakUrl: yuzler.on,
+      arkaKapakUrl: yuzler.arka,
+      sirtUrl: yuzler.sirt,
       durgun: true,
       yaprakli: false,
       sade: true            /* rafta görünmeyen yüzler çizilmez */
@@ -374,7 +408,9 @@ window.KT = window.KT || {};
     var satirlar = [], simdiki = [], toplam = 0;
 
     liste.forEach(function (k) {
-      var yer = Math.min(100, KT.kalinlik(k.sayfaSayisi)) + bosluk;   /* 100: kitap3d'deki kalınlık tavanı */
+      /* Kullanıcının kalınlık ayarı yerleşime de yansımalı, yoksa kitaplar
+         görsel olarak incelirken yerleşimde eski yerlerini kaplıyor. */
+      var yer = Math.min(100, KT.kalinlik(k.sayfaSayisi, KT.kitap3d.kalinlikCarpani(k))) + bosluk;
       if (toplam + yer > kullanilabilir && simdiki.length) {
         satirlar.push(simdiki); simdiki = []; toplam = 0;
       }
@@ -472,7 +508,7 @@ window.KT = window.KT || {};
     }
     detayDurum.id = id;
 
-    return kapakUrl(id).then(function (url) {
+    return kapakUrl(id).then(function (yuzler) {
       var sahne = $('#detaySahne');
       var yuva = $('#detayKitap');
       yuva.innerHTML = '';
@@ -481,7 +517,9 @@ window.KT = window.KT || {};
       var oran = kitap.oran || 0.707;
       var fig = KT.kitap3d.yap(kitap, {
         boy: Math.round(Math.min(356, 300 / oran)),   /* yatay kitaplar sahneyi taşırmasın */
-        kapakUrl: url,
+        kapakUrl: yuzler.on,
+        arkaKapakUrl: yuzler.arka,
+        sirtUrl: yuzler.sirt,
         olcuRozeti: true
       });
       yuva.appendChild(fig);
@@ -564,6 +602,18 @@ window.KT = window.KT || {};
     ikincil.appendChild(el('button', {
       sinif: 'dugme dugme--kucuk', html: KT.simge('resim') + ' Kapağı değiştir',
       onclick: function () { kapakDegistir(kitap); }
+    }));
+    ikincil.appendChild(el('button', {
+      sinif: 'dugme dugme--kucuk', html: KT.simge('resim') + ' Arka kapak',
+      onclick: function () { yuzDegistir(kitap, 'arkaKapak'); }
+    }));
+    ikincil.appendChild(el('button', {
+      sinif: 'dugme dugme--kucuk', html: KT.simge('resim') + ' Kitap sırtı',
+      onclick: function () { yuzDegistir(kitap, 'sirt'); }
+    }));
+    ikincil.appendChild(el('button', {
+      sinif: 'dugme dugme--kucuk', metin: 'Boyut',
+      onclick: function () { olcuDuzenle(kitap); }
     }));
     ikincil.appendChild(el('button', {
       sinif: 'dugme dugme--kucuk', html: KT.simge('kalem') + ' Adı / yazarı',
@@ -673,6 +723,116 @@ window.KT = window.KT || {};
         return yenile();
       }).then(function () { detayGoster(kitap.id); });
     }).catch(function (h) { KT.bildir(h.message || 'Kapak yüklenemedi.', 'hata'); });
+  }
+
+  /**
+   * Arka kapak ya da sırt görselini kullanıcının kendi dosyasından alır.
+   * Hem PDF'ten gelen hem elle yazılan kitaplar için çalışır. Görsel
+   * IndexedDB'de saklanır ve bulunan baskının adresini geçersiz kılar —
+   * kullanıcının kendi seçimi her zaman önce gelir.
+   */
+  function yuzDegistir(kitap, alan) {
+    var adlar = { arkaKapak: 'Arka kapak', sirt: 'Kitap sırtı' };
+    /* Sırt dar ve uzun bir şerit; ön kapak kadar geniş çözünürlük gerekmez. */
+    var enBuyuk = alan === 'sirt' ? 600 : 900;
+
+    KT.dosyaSec('image/*').then(function (d) {
+      if (!d) return;
+      return KT.resimKucult(d, enBuyuk, 0.88).then(function (b) {
+        var alanlar = {};
+        alanlar[alan] = b;
+        return KT.depo.dosyaYaz(kitap.id, alanlar);
+      }).then(function () {
+        kapakUnut(kitap.id);
+        KT.bildir((adlar[alan] || 'Görsel') + ' eklendi.');
+        return yenile();
+      }).then(function () { detayGoster(kitap.id); });
+    }).catch(function (h) {
+      KT.bildir(h.message || 'Görsel yüklenemedi.', 'hata');
+    });
+  }
+
+  /**
+   * Kitabın rafta görünen kalınlığı ve boyu.
+   * SAYFA SAYISINA DOKUNMAZ: 1200 sayfalık bir kitap ince görünebilir,
+   * içindeki sayfa sayısı aynı kalır. Sınırlar rafın düzeni bozulmasın
+   * diye kitap3d'de tanımlı (KT.kitap3d.SINIR).
+   */
+  function olcuDuzenle(kitap) {
+    var S = KT.kitap3d.SINIR;
+    var kalinlik = KT.kitap3d.kalinlikCarpani(kitap);
+    var boy = KT.kitap3d.boyCarpani(kitap);
+
+    var onizYuva = el('div', { sinif: 'olcu-oniz' });
+    var kalinlikDeger = el('span', { sinif: 'olcu-satir__deger' });
+    var boyDeger = el('span', { sinif: 'olcu-satir__deger' });
+
+    var kalinlikG = el('input', {
+      type: 'range', sinif: 'okuma__kaydirac',
+      min: String(S.kalinlikEnAz), max: String(S.kalinlikEnCok), step: '0.05',
+      value: String(kalinlik)
+    });
+    var boyG = el('input', {
+      type: 'range', sinif: 'okuma__kaydirac',
+      min: String(S.boyEnAz), max: String(S.boyEnCok), step: '0.05',
+      value: String(boy)
+    });
+
+    function onizle() {
+      kalinlik = parseFloat(kalinlikG.value);
+      boy = parseFloat(boyG.value);
+      kalinlikDeger.textContent = '×' + kalinlik.toFixed(2);
+      boyDeger.textContent = '×' + boy.toFixed(2);
+
+      var yuzler = durum.kapaklar[kitap.id] || {};
+      var gecici = Object.assign({}, kitap, { kalinlikCarpani: kalinlik, boyCarpani: boy });
+      onizYuva.innerHTML = '';
+      onizYuva.appendChild(KT.kitap3d.yap(gecici, {
+        boy: 190, kapakUrl: yuzler.on, arkaKapakUrl: yuzler.arka, sirtUrl: yuzler.sirt,
+        durgun: true, yaprakli: false, golge: false
+      }));
+    }
+    kalinlikG.addEventListener('input', onizle);
+    boyG.addEventListener('input', onizle);
+
+    var govde = el('div', null,
+      onizYuva,
+      el('div', { sinif: 'olcu-satir' },
+        el('span', { sinif: 'olcu-satir__ad', metin: 'Kalınlık' }), kalinlikG, kalinlikDeger),
+      el('div', { sinif: 'olcu-satir' },
+        el('span', { sinif: 'olcu-satir__ad', metin: 'Boy' }), boyG, boyDeger),
+      el('p', { sinif: 'ayar-satiri__alt', stil: 'margin:14px 0 0', metin:
+        'Bu ayar yalnız görünümü değiştirir; kitabın sayfa sayısı (' +
+        KT.sayfaSozu(kitap.sayfaSayisi) + ') aynı kalır.' }),
+      el('div', { sinif: 'detay__dugmeler', stil: 'margin-top:18px' },
+        el('button', {
+          sinif: 'dugme dugme--hayalet', metin: 'Sıfırla',
+          onclick: function () {
+            kalinlikG.value = '1'; boyG.value = '1'; onizle();
+          }
+        }),
+        el('button', {
+          sinif: 'dugme dugme--birincil', metin: 'Kaydet',
+          onclick: function () {
+            KT.depo.yamala(kitap.id, {
+              kalinlikCarpani: parseFloat(kalinlikG.value),
+              boyCarpani: parseFloat(boyG.value)
+            }).then(function () {
+              KT.kipKapat();
+              KT.bildir('Kitabın boyutu güncellendi.');
+              return yenile();
+            }).then(function () { detayGoster(kitap.id); });
+          }
+        })
+      )
+    );
+
+    KT.kipAc({
+      ustlik: 'Görünüm', baslik: 'Kitabın boyutu', dar: true,
+      altlik: 'Rafta nasıl duracağını ayarla. Sayfa sayısı değişmez.',
+      govde: govde
+    });
+    onizle();
   }
 
   function kunyeDuzenle(kitap) {

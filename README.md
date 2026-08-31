@@ -251,6 +251,7 @@ Kitaplik/
 │  ├─ pdfyaz.js            kitabı PDF olarak dışa aktarma (elle PDF kurucu)
 │  ├─ ogren.js             seçilen kelimeyi TDK + Vikipedi'de arar (çekim eki çözümü)
 │  ├─ inceleme.js          PDF yapısını ölçer: metne mi çevrilsin, sayfa görüntüsü mü
+│  ├─ kunye.js             PDF'ten ISBN/künye çıkarır, gerçek baskıyı arar ve tartar
 │  ├─ hesap.js             Google girişi, oturum, hesap penceresi, dosya yedeği
 │  ├─ api.js               sunucu iletişimi (çerezli fetch, CSRF, 401 ve çevrimdışı)
 │  ├─ senk.js              hesap eşitlemesi: gönder, indir, aktar, çevrimdışı kuyruk
@@ -420,6 +421,107 @@ değişmediği için sayfa düzeni, satır dökümü ve sayfa sayısı etkilenme
 
 Ayarlardaki anahtar bütün geçişleri ve süzülmeleri kapatır (`data-motion="off"`).
 Sayfa çevirme bu durumda anında tamamlanır; yaprak hiç boyanmaz.
+
+---
+
+## Gerçek baskıyı bulma
+
+PDF yüklendiğinde sistem, dosyanın hangi gerçek kitaba — mümkünse hangi **baskıya** —
+ait olduğunu bulmaya çalışır. Bulursa 3B kitap o baskının gerçek kapağıyla kurulur.
+Bulamazsa hiçbir şey değişmez: kapak yine PDF'in ilk sayfasından üretilir.
+
+### 1. PDF'ten künye çıkarma (`js/kunye.js`)
+
+PDF'in kendi künyesi ve **ilk 8 + son 4 sayfasının metni** taranır:
+
+- **ISBN** — `ISBN:` etiketli ya da 978/979 ile başlayan diziler. Sağlama toplamı
+  (ISBN-10 ve ISBN-13) doğrulanır; bozuk numara baştan elenir.
+- **Yayınevi** — "… Yayınları / Yayınevi / Yayıncılık" kalıbı, en çok üç kelime
+- **Yayın yılı** — künyedeki en yeni makul yıl (1450 – bugün)
+- **Baskı** — "3. Baskı", **Cilt** — "Cilt II"
+- Ad ve yazar PDF künyesinden, yoksa ilk sayfadan tahmin edilir
+
+### 2. Arama
+
+| Kaynak | Anahtar | Nereden çağrılıyor |
+|---|---|---|
+| **Open Library** | gerekmiyor | doğrudan tarayıcıdan (CORS açık) |
+| **Google Books** | `GOOGLE_BOOKS_API_KEY` | yalnız sunucudan (`/api/kunye/ara`) |
+
+Google Books'un anahtarsız kotası paylaşımlı ve pratikte tükenmiş durumda (ölçüldü:
+HTTP 429), bu yüzden anahtar isteğe bağlı olarak `.env`'de tutuluyor ve **tarayıcıya
+hiç inmiyor**. Anahtar yoksa o kaynak atlanır, Open Library ile devam edilir. Sunucu
+kapalıysa arama yine çalışır — bu yüzden özellik sunucusuz kurulumda da işler.
+
+### 3. Güven skoru — yanlış baskıyı kullanmamak için
+
+Bulunan her aday, PDF'ten çıkan bilgiyle karşılaştırılır:
+
+| Eşleşme | Güven |
+|---|---|
+| ISBN birebir | **100** |
+| ad + yazar + yayınevi + yıl | 82 |
+| ad + yazar + (yıl ya da yayınevi) | 74 |
+| ad + yazar | 55 |
+| yalnız ad | 25 |
+
+**Eşik 70.** Altında kalan hiçbir sonuç kullanılmaz. Aynı kitabın farklı yayınevi,
+farklı yıl ya da farklı ISBN taşıyan başka bir baskısı bulunursa skor eşiğin altında
+kalır ve kapak **kullanılmaz** — yanlış baskının kapağını göstermektense PDF'in kendi
+ilk sayfası tercih edilir.
+
+Sonuçlar hem tarayıcıda (`localStorage`, 120 kayıt) hem sunucuda
+(`book_metadata_cache`, 30 gün) önbelleklenir; aynı kitap tekrar yüklendiğinde
+servislere yeniden gidilmez.
+
+### 4. Üç yüzlü 3B kitap
+
+```
+[ ARKA KAPAK ]  [ SIRT ]  [ ÖN KAPAK ]
+```
+
+| Yüz | Kaynak sırası |
+|---|---|
+| Ön kapak | kullanıcının kendi görseli → bulunan baskının kapağı → PDF'in ilk sayfası |
+| Arka kapak | kullanıcının kendi görseli → **aynı baskının** arka kapağı → mevcut nötr cilt yüzeyi |
+| Sırt | kullanıcının kendi görseli → aynı baskının sırtı → mevcut yazılı sırt tasarımı |
+
+**Not:** Ne Google Books ne Open Library arka kapak ya da sırt görseli sunuyor
+(ölçüldü). Bu yüzden pratikte bu iki yüz ya kullanıcının kendi eklediği görselden ya
+da mevcut tasarımdan geliyor. **Başka bir baskının arka kapağı asla ödünç alınmaz.**
+
+Kapak görselleri projeye kopyalanmaz; yalnız adresleri saklanır ve servisin kendi
+sunucusundan gösterilir. Adres açılmazsa `<img>` sessizce kaldırılır ve altındaki
+mevcut tasarım görünür — yüz hiçbir zaman boş kalmaz.
+
+### 5. Kullanıcıya gösterilen durum
+
+Yükleme sırasında ayrı bir satırda ilerler (metne çevirmeyle **paralel**, kullanıcıyı
+bekletmez):
+
+```
+Kitap bilgileri aranıyor…        → ISBN ve künye okunuyor
+✓ Kitap baskısı bulundu          → Puffin · 1988 — eşleşme: isbn (%100)
+Kitap baskısı bulunamadı         → Kapak PDF'in ilk sayfasından oluşturuluyor
+```
+
+---
+
+## Kitabın görünen boyutu
+
+Kitap sahnesindeki **Boyut** düğmesi kalınlık ve boy için birer kaydıraç açar; canlı
+3B önizleme üstünde değişir.
+
+- **Kalınlık** ×0,40 – ×2,00 · **Boy** ×0,75 – ×1,30
+- Sınırlar `js/book3d.js` → `KT.kitap3d.SINIR`'da; rafın düzeni bozulmasın diye dar
+  tutuldu ve her iki uçta kırpılıyor.
+- **Sayfa sayısına dokunmaz.** 1200 sayfalık bir kitap ince görünebilir; içindeki
+  sayfa sayısı, okuma ilerlemesi ve metni aynı kalır. Pencerede bu açıkça yazıyor.
+- Kalınlık ayarı raf yerleşimine de yansır, yoksa kitap incelirken eski yerini kaplardı.
+
+Aynı ekrandaki **Arka kapak** ve **Kitap sırtı** düğmeleri, hem PDF'ten gelen hem
+elle yazılan kitaplar için kendi görselini eklemene yarar. Kullanıcının kendi görseli
+her zaman bulunan baskının adresinden önce gelir.
 
 ---
 

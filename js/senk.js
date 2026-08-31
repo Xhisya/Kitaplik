@@ -60,6 +60,11 @@ window.KT = window.KT || {};
             icerik: kitap.icerik, sayfaSayisi: kitap.sayfaSayisi, oran: kitap.oran,
             yogunluk: kitap.yogunluk, harf: kitap.harf, renk: kitap.renk,
             kapakTipi: kitap.kapakTipi, okunanSayfa: kitap.okunanSayfa, sira: kitap.sira,
+            isbn: kitap.isbn, yayinevi: kitap.yayinevi, yayinYili: kitap.yayinYili,
+            baskiNotu: kitap.baskiNotu, ciltNotu: kitap.ciltNotu,
+            onKapakUrl: kitap.onKapakUrl, arkaKapakUrl: kitap.arkaKapakUrl, sirtUrl: kitap.sirtUrl,
+            baskiKaynak: kitap.baskiKaynak, baskiSkor: kitap.baskiSkor,
+            kalinlikCarpani: kitap.kalinlikCarpani, boyCarpani: kitap.boyCarpani,
             guncelleme: kitap.guncelleme
           },
           icerik: {
@@ -100,6 +105,8 @@ window.KT = window.KT || {};
       var isler = [];
       if (d && d.pdf) isler.push({ tur: 'pdf', blob: d.pdf, ref: null });
       if (d && d.kapak) isler.push({ tur: 'kapak', blob: d.kapak, ref: null });
+      if (d && d.arkaKapak) isler.push({ tur: 'arkakapak', blob: d.arkaKapak, ref: null });
+      if (d && d.sirt) isler.push({ tur: 'sirt', blob: d.sirt, ref: null });
 
       return KT.depo.kitapGorselleri(kitap.id).then(function (gorseller) {
         gorseller.forEach(function (g) {
@@ -184,6 +191,11 @@ window.KT = window.KT || {};
       id: u.id, ad: u.ad, yazar: u.yazar, tur: u.tur, icerik: u.icerik,
       sayfaSayisi: u.sayfaSayisi, oran: u.oran, yogunluk: u.yogunluk, harf: u.harf,
       renk: u.renk, kapakTipi: u.kapakTipi, okunanSayfa: u.okunanSayfa, sira: u.sira,
+      isbn: u.isbn, yayinevi: u.yayinevi, yayinYili: u.yayinYili,
+      baskiNotu: u.baskiNotu, ciltNotu: u.ciltNotu,
+      onKapakUrl: u.onKapakUrl, arkaKapakUrl: u.arkaKapakUrl, sirtUrl: u.sirtUrl,
+      baskiKaynak: u.baskiKaynak, baskiSkor: u.baskiSkor,
+      kalinlikCarpani: u.kalinlikCarpani, boyCarpani: u.boyCarpani,
       olusturma: u.olusturma || Date.now(), guncelleme: u.guncelleme || Date.now(),
       sahip: sahip, senkSurum: u.surum, senkDamga: Date.now()
     };
@@ -215,6 +227,8 @@ window.KT = window.KT || {};
             return KT.api.al('/api/files/' + d.id, { ham: true }).then(function (blob) {
               if (d.tur === 'pdf') return KT.depo.dosyaYaz(kitapId, { pdf: blob });
               if (d.tur === 'kapak') return KT.depo.dosyaYaz(kitapId, { kapak: blob });
+              if (d.tur === 'arkakapak') return KT.depo.dosyaYaz(kitapId, { arkaKapak: blob });
+              if (d.tur === 'sirt') return KT.depo.dosyaYaz(kitapId, { sirt: blob });
               if (d.ref) {
                 var g = gorselKovasi[d.ref] || (gorselKovasi[d.ref] = { id: d.ref, kitapId: kitapId });
                 g[d.tur === 'eskiz' ? 'eskiz' : 'ham'] = blob;
