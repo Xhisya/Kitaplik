@@ -220,6 +220,7 @@ window.KT = window.KT || {};
     function bas(e) {
       if (e.button !== undefined && e.button !== 0) return;
       suruk = true; hareketEtti = false;
+      clearTimeout(geriSaat); cancelAnimationFrame(geriCerceve);
       basX = e.clientX; basY = e.clientY; oncekiX = e.clientX;
       hiz = 0; sonZaman = performance.now();
       cancelAnimationFrame(cerceve);
@@ -250,11 +251,45 @@ window.KT = window.KT || {};
       if (!hareketEtti) { if (ayar.tiklayinca) ayar.tiklayinca(); return; }
       /* atalet */
       (function sur() {
-        if (Math.abs(hiz) < 0.05) return;
+        if (Math.abs(hiz) < 0.05) { geriDonusuKur(); return; }
         donY += hiz;
         hiz *= 0.94;
         uygula();
         cerceve = requestAnimationFrame(sur);
+      })();
+    }
+
+    /* ---------- kendiliğinden ön yüze dönme ----------
+       Vitrin görünümünde kitap çevrildikten bir süre sonra yumuşakça
+       başlangıç açısına döner; raf bırakıldığı gibi kalmaz. ayar.geriDonus
+       milisaniye cinsinden verilmezse bu davranış hiç çalışmaz — mevcut
+       ekranlar (kitap sahnesi, sihirbaz önizlemesi) etkilenmez. */
+    var geriSaat = 0, geriCerceve = 0;
+
+    function geriDonusuKur() {
+      if (!ayar.geriDonus) return;
+      clearTimeout(geriSaat);
+      geriSaat = setTimeout(geriDon, ayar.geriDonus);
+    }
+
+    function geriDon() {
+      var hedefY = ayar.baslangicY === undefined ? -26 : ayar.baslangicY;
+      var hedefX = ayar.baslangicX === undefined ? -6 : ayar.baslangicX;
+      /* En kısa yoldan dön: 350° dönmüş bir kitap geriye 10° gitmeli. */
+      var fark = ((hedefY - donY + 180) % 360 + 360) % 360 - 180;
+      hedefY = donY + fark;
+
+      cancelAnimationFrame(geriCerceve);
+      (function adim() {
+        if (suruk) return;                      /* kullanıcı yeniden tuttu */
+        donY += (hedefY - donY) * 0.14;
+        donX += (hedefX - donX) * 0.14;
+        uygula();
+        if (Math.abs(hedefY - donY) > 0.4 || Math.abs(hedefX - donX) > 0.4) {
+          geriCerceve = requestAnimationFrame(adim);
+        } else {
+          donY = hedefY; donX = hedefX; uygula();
+        }
       })();
     }
 
@@ -267,6 +302,7 @@ window.KT = window.KT || {};
 
     return {
       ayarla: function (y, x) { donY = y; if (x !== undefined) donX = x; uygula(); },
+      birak: function () { clearTimeout(geriSaat); cancelAnimationFrame(geriCerceve); cancelAnimationFrame(cerceve); },
       donusuAl: function () { return { y: donY, x: donX }; }
     };
   }

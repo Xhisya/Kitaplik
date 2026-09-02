@@ -126,6 +126,164 @@ window.KT = window.KT || {};
     });
   }
 
-  KT.gorsel = { yukle: yukle, eskize: eskize, hazirla: hazirla };
+
+  /* ============================================================
+     Kırpma ekranı
+     ------------------------------------------------------------
+     Seçilen görsel doğrudan kapağa uygulanmaz; önce burada kırpılır.
+     Kırpma çerçevesi serbesttir: köşelerinden çok küçük ve çok ince
+     boyutlara kadar çekilebilir, ortasından sürüklenerek gezdirilir.
+     Kaynak görselin çözünürlüğü korunur — kırpma tuvale kaynak
+     pikselleriyle uygulanır, ekrandaki ölçek yalnız gösterim içindir.
+     ============================================================ */
+  var EN_KUCUK_CERCEVE = 24;      /* px, ekranda; daha küçüğü tutulamaz */
+
+  function dosyadanResim(dosya) {
+    return new Promise(function (coz, red) {
+      var url = URL.createObjectURL(dosya);
+      var img = new Image();
+      img.onload = function () { coz({ img: img, url: url, en: img.naturalWidth, boy: img.naturalHeight }); };
+      img.onerror = function () { URL.revokeObjectURL(url); red(new Error('Görsel açılamadı')); };
+      img.src = url;
+    });
+  }
+
+  /** Yüzde çerçeveyi kaynak piksellerine çevirip kırpar. */
+  function kirpUygula(resim, c) {
+    var sx = Math.round(resim.en * c.x / 100);
+    var sy = Math.round(resim.boy * c.y / 100);
+    var sw = Math.max(1, Math.round(resim.en * c.en / 100));
+    var sh = Math.max(1, Math.round(resim.boy * c.boy / 100));
+
+    var tuval = document.createElement('canvas');
+    tuval.width = sw;
+    tuval.height = sh;
+    tuval.getContext('2d').drawImage(resim.img, sx, sy, sw, sh, 0, 0, sw, sh);
+
+    /* toBlob geri çağrısı boyanmayan sekmede saniyelerce gecikiyor;
+       eşzamanlı yol (toDataURL + base64 çözme) ölçülerek seçildi. */
+    var veri = tuval.toDataURL('image/jpeg', 0.9);
+    var ham = atob(veri.split(',')[1]);
+    var bayt = new Uint8Array(ham.length);
+    for (var i = 0; i < ham.length; i++) bayt[i] = ham.charCodeAt(i);
+    return new Blob([bayt], { type: 'image/jpeg' });
+  }
+
+  /**
+   * Kırpma penceresini açar.
+   * @param {File|Blob} dosya
+   * @param {Object} [ayar] {baslik}
+   * @returns {Promise<Blob|null>} kırpılmış görsel; vazgeçilirse null
+   */
+  function kirp(dosya, ayar) {
+    ayar = ayar || {};
+    return dosyadanResim(dosya).then(function (resim) {
+      return new Promise(function (coz) {
+        var sonuc = null;
+        var c = { x: 6, y: 6, en: 88, boy: 88 };
+
+        var img = KT.el('img', { sinif: 'kirp-resim', src: resim.url, alt: '', draggable: 'false' });
+        var cerceve = KT.el('div', { sinif: 'kirp-cerceve' });
+        ['sol-ust', 'sag-ust', 'sol-alt', 'sag-alt'].forEach(function (k) {
+          cerceve.appendChild(KT.el('span', { sinif: 'kirp-tut kirp-tut--' + k, 'data-kose': k }));
+        });
+        var alan = KT.el('div', { sinif: 'kirp-alan' }, img, cerceve);
+        var sarmal = KT.el('div', { sinif: 'kirp-sarmal' }, alan);
+        var olcuYazi = KT.el('span', { sinif: 'kirp-olcu' });
+
+        function ciz() {
+          cerceve.style.left = c.x + '%';
+          cerceve.style.top = c.y + '%';
+          cerceve.style.width = c.en + '%';
+          cerceve.style.height = c.boy + '%';
+          olcuYazi.textContent =
+            Math.round(resim.en * c.en / 100) + ' × ' + Math.round(resim.boy * c.boy / 100) + ' px';
+        }
+
+        var suruk = null;
+        alan.addEventListener('pointerdown', function (e) {
+          var kose = (e.target && e.target.dataset) ? e.target.dataset.kose : null;
+          if (!kose && e.target !== cerceve) return;
+          suruk = {
+            kose: kose, basX: e.clientX, basY: e.clientY,
+            ilk: { x: c.x, y: c.y, en: c.en, boy: c.boy },
+            kutu: alan.getBoundingClientRect()
+          };
+          try { alan.setPointerCapture(e.pointerId); } catch (h) {}
+          e.preventDefault();
+        });
+
+        alan.addEventListener('pointermove', function (e) {
+          if (!suruk) return;
+          var dx = (e.clientX - suruk.basX) / suruk.kutu.width * 100;
+          var dy = (e.clientY - suruk.basY) / suruk.kutu.height * 100;
+          var enAz = EN_KUCUK_CERCEVE / suruk.kutu.width * 100;
+          var enAzBoy = EN_KUCUK_CERCEVE / suruk.kutu.height * 100;
+          var i = suruk.ilk;
+
+          if (!suruk.kose) {
+            c.x = Math.max(0, Math.min(100 - i.en, i.x + dx));
+            c.y = Math.max(0, Math.min(100 - i.boy, i.y + dy));
+          } else {
+            if (suruk.kose.indexOf('sol') === 0) {
+              var yeniX = Math.max(0, Math.min(i.x + i.en - enAz, i.x + dx));
+              c.en = i.en + (i.x - yeniX);
+              c.x = yeniX;
+            } else {
+              c.en = Math.max(enAz, Math.min(100 - i.x, i.en + dx));
+            }
+            if (suruk.kose.indexOf('ust') > 0) {
+              var yeniY = Math.max(0, Math.min(i.y + i.boy - enAzBoy, i.y + dy));
+              c.boy = i.boy + (i.y - yeniY);
+              c.y = yeniY;
+            } else {
+              c.boy = Math.max(enAzBoy, Math.min(100 - i.y, i.boy + dy));
+            }
+          }
+          ciz();
+        });
+
+        ['pointerup', 'pointercancel'].forEach(function (o) {
+          alan.addEventListener(o, function () { suruk = null; });
+        });
+
+        var govde = KT.el('div', null,
+          sarmal,
+          KT.el('div', { sinif: 'kirp-alt' },
+            olcuYazi,
+            KT.el('div', { sinif: 'hesap-dugmeler' },
+              KT.el('button', { sinif: 'dugme dugme--kucuk dugme--hayalet', metin: 'Tümü',
+                onclick: function () { c = { x: 0, y: 0, en: 100, boy: 100 }; ciz(); } }),
+              KT.el('button', { sinif: 'dugme dugme--kucuk dugme--hayalet', metin: 'Sıfırla',
+                onclick: function () { c = { x: 6, y: 6, en: 88, boy: 88 }; ciz(); } })
+            )
+          ),
+          KT.el('div', { sinif: 'detay__dugmeler', stil: 'margin-top:16px' },
+            KT.el('button', { sinif: 'dugme dugme--hayalet', metin: 'Vazgeç',
+              onclick: function () { KT.kipKapat(); } }),
+            KT.el('button', {
+              sinif: 'dugme dugme--birincil', metin: 'Kırp ve kullan',
+              onclick: function () {
+                try { sonuc = kirpUygula(resim, c); } catch (h) { console.error(h); }
+                KT.kipKapat();
+              }
+            })
+          )
+        );
+
+        KT.kipAc({
+          ustlik: 'Kapak', baslik: ayar.baslik || 'Görseli kırp',
+          altlik: 'Çerçeveyi köşelerinden çekerek daralt, ortasından tutup gezdir. ' +
+                  'İstediğin kadar küçültebilirsin.',
+          govde: govde,
+          kapaninca: function () { URL.revokeObjectURL(resim.url); coz(sonuc); }
+        });
+        ciz();
+      });
+    });
+  }
+
+  KT.gorsel = {
+    kirp: kirp, yukle: yukle, eskize: eskize, hazirla: hazirla };
 
 })(window.KT);

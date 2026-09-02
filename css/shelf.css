@@ -442,3 +442,96 @@
 .donusum--baski.bulundu { border-color: rgba(var(--pirinc-rgb), .45); }
 .donusum--baski.bulundu .donusum__ad::before { content: "✓ "; color: var(--pirinc); }
 .donusum--baski.yok .donusum__ad { color: var(--metin-silik); }
+
+/* ============================================================
+   Vitrin görünümü
+   ------------------------------------------------------------
+   Kitaplar ön kapakları dönük, tek tek, ızgarada. Zemin rengi
+   Ayarlar'dan geliyor (--vitrin-zemin); verilmezse temanın zemini.
+   ============================================================ */
+#raflar.vitrin {
+  --vitrin-zemin: var(--lacivert);
+  background: var(--vitrin-zemin);
+  border-radius: var(--r-l);
+  padding: clamp(26px, 4vw, 54px) clamp(18px, 3.4vw, 46px);
+  box-shadow: inset 0 2px 40px rgba(var(--golge-rgb), .35);
+}
+
+.vitrin__izgara {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));
+  gap: clamp(34px, 4.6vw, 68px) clamp(22px, 3vw, 44px);
+  align-items: end;
+  justify-items: center;
+  perspective: 1600px;
+}
+
+.vitrin__hucre {
+  position: relative;
+  display: grid;
+  justify-items: center;
+  gap: 16px;
+  cursor: grab;
+  transform-style: preserve-3d;
+  animation: vitrinBelir .6s var(--yay) backwards;
+}
+.vitrin__hucre:active { cursor: grabbing; }
+#raflar.sessiz .vitrin__hucre { animation: none; }
+@keyframes vitrinBelir {
+  from { opacity: 0; transform: translateY(22px); }
+}
+[data-motion="off"] .vitrin__hucre { animation: none; }
+
+/* Kapağın altındaki yumuşak gölge — kitabın zeminde durduğu hissi */
+.vitrin__hucre .kitap3d { filter: drop-shadow(0 26px 30px rgba(var(--golge-rgb), .55)); }
+
+.vitrin__kunye {
+  display: grid;
+  justify-items: center;
+  gap: 3px;
+  text-align: center;
+  max-width: 200px;
+}
+.vitrin__yazar {
+  font-family: 'Jost', system-ui, sans-serif;
+  font-size: 11px;
+  letter-spacing: .1em;
+  text-transform: uppercase;
+  color: var(--metin-silik);
+}
+.vitrin__ad {
+  font-family: 'Fraunces', Georgia, serif;
+  font-size: 15px;
+  line-height: 1.35;
+  color: var(--metin);
+}
+
+.vitrin__ekle {
+  align-self: center;
+  display: grid;
+  justify-items: center;
+  gap: 10px;
+  min-height: 250px;
+  padding: 20px 24px;
+  border: 1px dashed var(--cizgi);
+  border-radius: var(--r-m);
+  background: rgba(var(--krem-rgb), .04);
+  color: var(--metin-silik);
+  font-family: 'Jost', system-ui, sans-serif;
+  font-size: 13px;
+  cursor: pointer;
+  align-content: center;
+  transition: color var(--hiz), border-color var(--hiz), background var(--hiz);
+}
+.vitrin__ekle:hover {
+  color: var(--metin);
+  border-color: rgba(var(--pirinc-rgb), .5);
+  background: rgba(var(--krem-rgb), .08);
+}
+.vitrin__ekle svg { width: 22px; height: 22px; }
+
+.vitrin__hucre .raf-kitap__im { top: 6px; right: 6px; }
+
+@media (max-width: 620px) {
+  .vitrin__izgara { grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); }
+}

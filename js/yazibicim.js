@@ -12,13 +12,41 @@ window.KT = window.KT || {};
   var el = KT.el;
 
   /* Yerel yazı tipleri + Windows'ta hazır bulunanlar */
+  /* Yazı tipleri. İlk altısı baştan beri var; sonraki onu sonradan eklendi.
+     Hepsi sistem/yerel yığın: dışarıdan font dosyası indirilmiyor, bu yüzden
+     çevrimdışı çalışıyor. Kullanıcının kendi yüklediği fontlar listenin
+     sonuna eklenir ve seçicide "Benim yazı tiplerim" grubunda görünür. */
   var FONTLAR = [
     { ad: 'Kitap',     yigin: "'Fraunces', Georgia, serif" },
     { ad: 'Klasik',    yigin: "Georgia, 'Times New Roman', serif" },
     { ad: 'Modern',    yigin: "'Jost', 'Segoe UI', sans-serif" },
     { ad: 'Sade',      yigin: "'Segoe UI', system-ui, sans-serif" },
     { ad: 'Daktilo',   yigin: "'Courier New', ui-monospace, monospace" },
-    { ad: 'El yazısı', yigin: "'Ink Free', 'Segoe Script', 'Bradley Hand', cursive" }
+    { ad: 'El yazısı', yigin: "'Ink Free', 'Segoe Script', 'Bradley Hand', cursive" },
+    { ad: 'Divan',     yigin: "'Palatino Linotype', Palatino, 'Book Antiqua', serif" },
+    { ad: 'Gazete',    yigin: "'Times New Roman', Times, serif" },
+    { ad: 'Ferman',    yigin: "'Garamond', 'EB Garamond', Baskerville, serif" },
+    { ad: 'Şiir',      yigin: "'Cambria', 'Constantia', Georgia, serif" },
+    { ad: 'Deneme',    yigin: "'Candara', 'Optima', 'Segoe UI', sans-serif" },
+    { ad: 'Rapor',     yigin: "'Calibri', 'Helvetica Neue', Arial, sans-serif" },
+    { ad: 'Afiş',      yigin: "'Impact', 'Haettenschweiler', 'Arial Black', sans-serif" },
+    { ad: 'Tabela',    yigin: "'Trebuchet MS', 'Lucida Grande', Verdana, sans-serif" },
+    { ad: 'Mektup',    yigin: "'Lucida Handwriting', 'Segoe Script', 'Comic Sans MS', cursive" },
+    { ad: 'Kod',       yigin: "'Consolas', 'SF Mono', 'DejaVu Sans Mono', monospace" }
+  ];
+
+  /* Sayfa (kâğıt) renkleri — kitap genelinde geçerli. */
+  var KAGITLAR = [
+    { ad: 'Fildişi',    kod: '#F6F3E7' },
+    { ad: 'Kar',        kod: '#FFFFFF' },
+    { ad: 'Krem',       kod: '#F3E9D2' },
+    { ad: 'Eski kâğıt', kod: '#E8DCC0' },
+    { ad: 'Gri',        kod: '#DCDCDC' },
+    { ad: 'Nane',       kod: '#E4F0E6' },
+    { ad: 'Gökyüzü',    kod: '#E3ECF5' },
+    { ad: 'Gül',        kod: '#F6E6E6' },
+    { ad: 'Kömür',      kod: '#2B2B2B' },
+    { ad: 'Gece',       kod: '#1E2138' }
   ];
 
   var RENKLER = [
@@ -38,6 +66,95 @@ window.KT = window.KT || {};
 
   var VARSAYILAN = { font: 0, punto: 1, renk: '#2A2D4B', hiza: 'justify' };
 
+  /* ---------- kullanıcının kendi fontları ----------
+     Seçilen font dosyaları FontFace ile belgeye tanıtılır ve listenin
+     sonuna, "Benim yazı tiplerim" grubuna eklenir. Dosyalar kitapla
+     birlikte IndexedDB'de saklanır; kitap açılınca fontlariKur ile aynı
+     SIRAYLA geri yüklenir — biçim kayıtları font dizinine baktığı için
+     sıranın kararlı olması şart. Dış sunucuya hiçbir şey gitmez. */
+  var OZEL_ONEK = 'KitaplikOzelFont';
+  var OZEL_EN_COK = 15;              /* aynı anda saklanabilecek font sayısı */
+  var ozelSayac = 0;
+
+  /** Yerleşik (silinemez) font sayısı. */
+  function yerlesikSayisi() {
+    var n = 0;
+    FONTLAR.forEach(function (f) { if (!f.ozel) n++; });
+    return n;
+  }
+
+  function ozelFontlar() {
+    return FONTLAR.filter(function (f) { return f.ozel; });
+  }
+
+  /**
+   * Font dosyasını belgeye tanıtır ve listeye ekler.
+   * @param {Blob} veri  ttf/otf/woff/woff2
+   * @param {string} ad
+   * @returns {Promise<number>} yeni fontun dizini
+   */
+  function fontEkle(veri, ad) {
+    if (ozelFontlar().length >= OZEL_EN_COK) {
+      return Promise.reject(new Error(
+        'En çok ' + OZEL_EN_COK + ' yazı tipi eklenebilir. Önce birini sil.'));
+    }
+    var aile = OZEL_ONEK + (++ozelSayac);
+    var tampon = (veri instanceof Blob) ? veri.arrayBuffer() : Promise.resolve(veri);
+
+    return tampon.then(function (t) {
+      return new FontFace(aile, t).load();
+    }).then(function (yuz) {
+      document.fonts.add(yuz);
+      var temizAd = String(ad || 'Yazı tipi').replace(/\.[a-z0-9]+$/i, '').slice(0, 24);
+      FONTLAR.push({ ad: temizAd, yigin: "'" + aile + "', Georgia, serif", ozel: true, yuz: yuz });
+      return FONTLAR.length - 1;
+    });
+  }
+
+  /**
+   * Kitapla saklanan özel fontları sıfırdan yükler.
+   * Önce eskiler temizlenir: başka bir kitabın fontları listede kalırsa
+   * dizinler kayar ve yazılar yanlış fontla görünür.
+   */
+  function fontlariKur(liste) {
+    ozelFontlariBosalt();
+    if (!liste || !liste.length) return Promise.resolve();
+    return liste.slice(0, OZEL_EN_COK).reduce(function (zincir, f) {
+      return zincir.then(function () {
+        return fontEkle(f.veri, f.ad).catch(function (h) {
+          /* Bozuk dosya listeyi kaydırmasın diye yerine boş bir yuva konur. */
+          console.warn('[font] yüklenemedi:', f.ad, h && h.message);
+          FONTLAR.push({ ad: (f.ad || 'Yazı tipi') + ' (okunamadı)',
+                         yigin: 'Georgia, serif', ozel: true, bozuk: true });
+        });
+      });
+    }, Promise.resolve());
+  }
+
+  function ozelFontlariBosalt() {
+    ozelFontlar().forEach(function (f) {
+      if (f.yuz) { try { document.fonts.delete(f.yuz); } catch (h) {} }
+    });
+    for (var i = FONTLAR.length - 1; i >= 0; i--) {
+      if (FONTLAR[i].ozel) FONTLAR.splice(i, 1);
+    }
+  }
+
+  /**
+   * Özel fontu listeden düşürür.
+   * @param {number} dizin FONTLAR içindeki dizin
+   * @returns {number} silinen fontun özel fontlar içindeki sırası (-1: silinmedi)
+   */
+  function fontSil(dizin) {
+    var f = FONTLAR[dizin];
+    if (!f || !f.ozel) return -1;
+    var sira = ozelFontlar().indexOf(f);
+    if (f.yuz) { try { document.fonts.delete(f.yuz); } catch (h) {} }
+    FONTLAR.splice(dizin, 1);
+    return sira;
+  }
+
+
   function duzelt(b) {
     var y = {};
     y.font = (b && typeof b.font === 'number' && FONTLAR[b.font]) ? b.font : VARSAYILAN.font;
@@ -56,33 +173,65 @@ window.KT = window.KT || {};
      ============================================================ */
 
   /** Aralıkları sıralar, çakışanları kırpar, komşu aynı renkleri birleştirir. */
+  /* Aralıklar hem renk hem yazı tipi taşıyabiliyor; ikisinden biri
+     tanımlıysa aralık geçerlidir (yalnız font verilmiş olabilir). */
+  function aralikGecerli(r) {
+    if (!r || r.s <= r.b) return false;
+    var renkVar = /^#[0-9a-f]{6}$/i.test(r.renk || '');
+    var fontVar = typeof r.font === 'number';
+    return renkVar || fontVar;
+  }
+
+  function ayniMi(a, b) {
+    return String(a.renk || '').toLowerCase() === String(b.renk || '').toLowerCase() &&
+           a.font === b.font;
+  }
+
   function araliklariDuzenle(liste) {
-    var a = (liste || [])
-      .filter(function (r) { return r && r.s > r.b && /^#[0-9a-f]{6}$/i.test(r.renk); })
-      .sort(function (x, y) { return x.b - y.b; });
+    var a = (liste || []).filter(aralikGecerli).sort(function (x, y) { return x.b - y.b; });
     var sonuc = [];
     a.forEach(function (r) {
       var son = sonuc[sonuc.length - 1];
       if (son && r.b <= son.s) {
-        if (son.renk.toLowerCase() === r.renk.toLowerCase()) { son.s = Math.max(son.s, r.s); return; }
-        r = { b: Math.max(r.b, son.s), s: r.s, renk: r.renk };
+        if (ayniMi(son, r)) { son.s = Math.max(son.s, r.s); return; }
+        r = { b: Math.max(r.b, son.s), s: r.s, renk: r.renk, font: r.font };
         if (r.s <= r.b) return;
       }
-      sonuc.push({ b: r.b, s: r.s, renk: r.renk });
+      sonuc.push({ b: r.b, s: r.s, renk: r.renk, font: r.font });
     });
     return sonuc;
   }
 
   /** Yeni bir renkli aralık ekler; kesişenleri bu yeni aralığa göre kırpar. */
-  function aralikEkle(liste, b, s, renk) {
+  /**
+   * Aralığa biçim verir.
+   * @param {number} b,s karakter aralığı
+   * @param {string|Object} bicim  renk kodu ya da {renk, font}
+   *   Yalnız renk verilirse fontuna dokunulmaz; yalnız font verilirse
+   *   rengine dokunulmaz — böylece aynı kelimeye önce renk sonra font
+   *   verilebiliyor.
+   */
+  function aralikEkle(liste, b, s, bicim) {
     if (s <= b) return (liste || []).slice();
+    var yeniRenk = (typeof bicim === 'string') ? bicim : (bicim && bicim.renk);
+    var yeniFont = (bicim && typeof bicim === 'object') ? bicim.font : undefined;
+
     var yeni = [];
+    var kesisenler = [];
     (liste || []).forEach(function (r) {
       if (r.s <= b || r.b >= s) { yeni.push(r); return; }   /* kesişmiyor */
-      if (r.b < b) yeni.push({ b: r.b, s: b, renk: r.renk });
-      if (r.s > s) yeni.push({ b: s, s: r.s, renk: r.renk });
+      kesisenler.push(r);
+      if (r.b < b) yeni.push({ b: r.b, s: b, renk: r.renk, font: r.font });
+      if (r.s > s) yeni.push({ b: s, s: r.s, renk: r.renk, font: r.font });
     });
-    yeni.push({ b: b, s: s, renk: renk });
+
+    /* Kesişen aralıkların değerleri, verilmeyen alan için korunur. */
+    var eski = kesisenler[0] || {};
+    yeni.push({
+      b: b, s: s,
+      renk: yeniRenk === undefined ? eski.renk : yeniRenk,
+      font: yeniFont === undefined ? eski.font : yeniFont
+    });
     return araliklariDuzenle(yeni);
   }
 
@@ -95,7 +244,7 @@ window.KT = window.KT || {};
       var b = r.b, s = r.s;
       b = b <= bas ? b : (b >= bitis ? b + fark : bas);
       s = s <= bas ? s : (s >= bitis ? s + fark : bas);
-      if (s > b) yeni.push({ b: b, s: s, renk: r.renk });
+      if (s > b) yeni.push({ b: b, s: s, renk: r.renk, font: r.font });
     });
     return araliklariDuzenle(yeni);
   }
@@ -104,17 +253,17 @@ window.KT = window.KT || {};
   function parcala(metin, liste) {
     var m = metin || '';
     var a = araliklariDuzenle(liste);
-    if (!a.length) return [{ yazi: m, renk: null }];
+    if (!a.length) return [{ yazi: m, renk: null, font: undefined }];
     var parcalar = [], yer = 0;
     a.forEach(function (r) {
       var b = Math.max(0, Math.min(m.length, r.b));
       var s = Math.max(0, Math.min(m.length, r.s));
       if (s <= b) return;
-      if (b > yer) parcalar.push({ yazi: m.slice(yer, b), renk: null });
-      parcalar.push({ yazi: m.slice(b, s), renk: r.renk });
+      if (b > yer) parcalar.push({ yazi: m.slice(yer, b), renk: null, font: undefined });
+      parcalar.push({ yazi: m.slice(b, s), renk: r.renk, font: r.font });
       yer = s;
     });
-    if (yer < m.length) parcalar.push({ yazi: m.slice(yer), renk: null });
+    if (yer < m.length) parcalar.push({ yazi: m.slice(yer), renk: null, font: undefined });
     return parcalar;
   }
 
@@ -131,11 +280,16 @@ window.KT = window.KT || {};
     kutu.replaceChildren();
     parcala(metin, liste).forEach(function (p) {
       var renk = guvenliRenk(p.renk);
-      if (renk) {
-        kutu.appendChild(el('span', { sinif: 'boya', stil: 'color:' + renk, metin: p.yazi }));
-      } else {
+      var font = (typeof p.font === 'number' && FONTLAR[p.font]) ? FONTLAR[p.font] : null;
+      if (!renk && !font) {
         kutu.appendChild(document.createTextNode(p.yazi));
+        return;
       }
+      var stil = '';
+      if (renk) stil += 'color:' + renk + ';';
+      /* Seçime verilen yazı tipi: yalnız o parçayı etkiler. */
+      if (font) stil += 'font-family:' + font.yigin + ';';
+      kutu.appendChild(el('span', { sinif: 'boya', stil: stil, metin: p.yazi }));
     });
   }
 
@@ -165,16 +319,89 @@ window.KT = window.KT || {};
   function cubuk(ayar) {
     var kok = el('div', { sinif: 'bicim-cubugu' });
 
-    /* --- yazı tipi --- */
+    /* --- yazı tipi ---
+       Yerleşik fontlar ve kullanıcının kendi yükledikleri ayrı gruplarda
+       listeleniyor; kendi fontları silinebilir. */
     var fontSec = el('select', { sinif: 'bicim-sec', 'aria-label': 'Yazı tipi' });
-    FONTLAR.forEach(function (f, i) {
-      fontSec.appendChild(el('option', { value: String(i), metin: f.ad, stil: 'font-family:' + f.yigin }));
-    });
+
+    function fontListesiCiz() {
+      var secili = fontSec.value;
+      fontSec.innerHTML = '';
+      var yerlesikGrup = el('optgroup', { label: 'Yazı tipleri' });
+      var ozelGrup = el('optgroup', { label: 'Benim yazı tiplerim' });
+
+      FONTLAR.forEach(function (f, i) {
+        var secenek = el('option', {
+          value: String(i), metin: f.ad, stil: 'font-family:' + f.yigin
+        });
+        (f.ozel ? ozelGrup : yerlesikGrup).appendChild(secenek);
+      });
+      fontSec.appendChild(yerlesikGrup);
+      if (ozelGrup.children.length) fontSec.appendChild(ozelGrup);
+      if (secili && fontSec.querySelector('option[value="' + secili + '"]')) fontSec.value = secili;
+      if (silD) silD.style.display = (FONTLAR[parseInt(fontSec.value, 10)] || {}).ozel ? '' : 'none';
+    }
+
     fontSec.addEventListener('change', function () {
       var b = ayar.al(); b.font = parseInt(fontSec.value, 10); ayar.degisti(b);
+      if (silD) silD.style.display = (FONTLAR[b.font] || {}).ozel ? '' : 'none';
     });
+
+    /* Kendi font dosyanı yükle: FontFace ile tanıtılır, kitapla saklanır. */
+    var fontYukleD = el('button', {
+      type: 'button', sinif: 'ikon-dugme ikon-dugme--mini',
+      'aria-label': 'Kendi yazı tipini yükle', title: 'Kendi yazı tipini yükle (en çok 15)',
+      html: KT.simge('yukle'),
+      onclick: function () {
+        KT.dosyaSec('.ttf,.otf,.woff,.woff2,font/*').then(function (dosya) {
+          if (!dosya) return;
+          if (dosya.size > 8 * 1024 * 1024) {
+            KT.bildir('Yazı tipi dosyası çok büyük (en fazla 8 MB).', 'hata');
+            return;
+          }
+          return fontEkle(dosya, dosya.name).then(function (i) {
+            fontListesiCiz();
+            fontSec.value = String(i);
+            var b = ayar.al(); b.font = i; ayar.degisti(b);
+            if (ayar.fontYuklendi) ayar.fontYuklendi(dosya, i);
+            KT.bildir('"' + FONTLAR[i].ad + '" eklendi (' + ozelFontlar().length +
+                      '/' + OZEL_EN_COK + ').');
+          });
+        }).catch(function (h) {
+          console.error(h);
+          KT.bildir(h.message || 'Yazı tipi okunamadı. TTF, OTF, WOFF ya da WOFF2 dene.', 'hata');
+        });
+      }
+    });
+
+    /* Yalnız kendi fontların silinebilir. */
+    var silD = el('button', {
+      type: 'button', sinif: 'ikon-dugme ikon-dugme--mini',
+      'aria-label': 'Seçili yazı tipini sil', title: 'Bu yazı tipini sil',
+      html: KT.simge('cop'),
+      stil: 'display:none',
+      onclick: function () {
+        var dizin = parseInt(fontSec.value, 10);
+        var f = FONTLAR[dizin];
+        if (!f || !f.ozel) return;
+        KT.onay('"' + f.ad + '" silinsin mi?',
+          'Bu yazı tipi kitaptan kaldırılır; onu kullanan yazılar varsayılan ' +
+          'yazı tipine döner.', 'Sil', true).then(function (evet) {
+            if (!evet) return;
+            var sira = fontSil(dizin);
+            fontListesiCiz();
+            var b = ayar.al();
+            if (b.font >= FONTLAR.length) { b.font = 0; ayar.degisti(b); }
+            fontSec.value = String(ayar.al().font);
+            if (ayar.fontSilindi && sira >= 0) ayar.fontSilindi(sira);
+            KT.bildir('Yazı tipi silindi.');
+          });
+      }
+    });
+
+    fontListesiCiz();
     kok.appendChild(el('label', { sinif: 'bicim-oge' },
-      el('span', { sinif: 'bicim-oge__ad', metin: 'Yazı' }), fontSec));
+      el('span', { sinif: 'bicim-oge__ad', metin: 'Yazı' }), fontSec, fontYukleD, silD));
 
     /* --- punto --- */
     var puntoYazi = el('span', { sinif: 'bicim-punto', metin: '%100' });
@@ -208,6 +435,28 @@ window.KT = window.KT || {};
     kok.appendChild(el('div', { sinif: 'bicim-oge' },
       el('span', { sinif: 'bicim-oge__ad', metin: 'Renk' }), renkSatiri));
 
+    /* --- sayfa rengi ---
+       Kitap genelinde geçerli: yazma ve okuma ekranında kâğıdın rengi.
+       Yalnız yazma ekranı bu denetimi verir (ayar.sayfaRengiAl tanımlıysa). */
+    if (ayar.sayfaRengiAl) {
+      var kagitSatiri = el('div', { sinif: 'bicim-renkler' });
+      KAGITLAR.forEach(function (k) {
+        kagitSatiri.appendChild(el('button', {
+          type: 'button', 'data-kagit': k.kod, title: k.ad, 'aria-label': k.ad,
+          stil: 'background:' + k.kod,
+          onclick: function () { ayar.sayfaRengiSecildi(k.kod); }
+        }));
+      });
+      var ozelKagit = el('input', {
+        type: 'color', sinif: 'bicim-ozelrenk', 'aria-label': 'Özel sayfa rengi',
+        value: ayar.sayfaRengiAl() || '#F6F3E7'
+      });
+      ozelKagit.addEventListener('input', function () { ayar.sayfaRengiSecildi(ozelKagit.value); });
+      kagitSatiri.appendChild(ozelKagit);
+      kok.appendChild(el('div', { sinif: 'bicim-oge' },
+        el('span', { sinif: 'bicim-oge__ad', metin: 'Sayfa' }), kagitSatiri));
+    }
+
     /* --- hizalama --- */
     var hizaSatiri = el('div', { sinif: 'bicim-hiza' });
     HIZALAR.forEach(function (h) {
@@ -221,18 +470,40 @@ window.KT = window.KT || {};
     kok.appendChild(el('div', { sinif: 'bicim-oge' },
       el('span', { sinif: 'bicim-oge__ad', metin: 'Hiza' }), hizaSatiri));
 
-    /* --- resim ve tümüne uygula --- */
-    kok.appendChild(el('div', { sinif: 'bicim-oge bicim-oge--sag' },
+    /* --- resim, sticker, metin kutusu, tümüne uygula --- */
+    var sagOge = el('div', { sinif: 'bicim-oge bicim-oge--sag' },
       el('button', {
         type: 'button', sinif: 'dugme dugme--kucuk', html: KT.simge('resim') + ' Resim ekle',
         onclick: function () { ayar.resim(); }
-      }),
-      el('button', {
-        type: 'button', sinif: 'dugme dugme--kucuk dugme--hayalet', metin: 'Tüm sayfalara',
-        title: 'Bu biçimi kitabın bütün sayfalarına uygula',
-        onclick: function () { ayar.hepsine(); }
       })
-    ));
+    );
+    if (ayar.sticker) {
+      sagOge.appendChild(el('button', {
+        type: 'button', sinif: 'dugme dugme--kucuk', metin: 'Sticker',
+        title: 'Sayfaya not stickerı yapıştır',
+        onclick: function () { ayar.sticker(); }
+      }));
+    }
+    if (ayar.metinKutusu) {
+      sagOge.appendChild(el('button', {
+        type: 'button', sinif: 'dugme dugme--kucuk', metin: 'Metin kutusu',
+        title: 'Sayfanın istediğin yerine metin kutusu koy',
+        onclick: function () { ayar.metinKutusu(); }
+      }));
+    }
+    if (ayar.kipDegistir) {
+      sagOge.appendChild(el('button', {
+        type: 'button', sinif: 'dugme dugme--kucuk dugme--hayalet', metin: 'Sayfa düzeni',
+        title: 'Satır satır yazma ile serbest yerleşim arasında geç',
+        onclick: function () { ayar.kipDegistir(); }
+      }));
+    }
+    sagOge.appendChild(el('button', {
+      type: 'button', sinif: 'dugme dugme--kucuk dugme--hayalet', metin: 'Tüm sayfalara',
+      title: 'Bu biçimi kitabın bütün sayfalarına uygula',
+      onclick: function () { ayar.hepsine(); }
+    }));
+    kok.appendChild(sagOge);
 
     /* dışarıdan durum yansıtma */
     kok.tazele = function (bicim) {
@@ -252,11 +523,19 @@ window.KT = window.KT || {};
 
   KT.bicim = {
     FONTLAR: FONTLAR,
+    KAGITLAR: KAGITLAR,
+    RENKLER: RENKLER,
+    OZEL_EN_COK: OZEL_EN_COK,
+    fontEkle: fontEkle,
+    fontlariKur: fontlariKur,
+    fontSil: fontSil,
+    ozelFontlar: ozelFontlar,
     araliklariDuzenle: araliklariDuzenle,
     aralikEkle: aralikEkle,
     araliklariKaydir: araliklariKaydir,
     parcala: parcala,
     parcalariDok: parcalariDok,
+    aralikGecerli: aralikGecerli,
     VARSAYILAN: VARSAYILAN,
     duzelt: duzelt,
     uygula: uygula,

@@ -247,6 +247,7 @@ Kitaplik/
 │  ├─ metin.js             PDF metnini satır-paragraf olarak yeniden kurar
 │  ├─ gorsel.js            görsel ölçekleme + siyah eskiz dönüşümü
 │  ├─ sayfagorsel.js       sayfaya konan görsellerin ortak katmanı
+│  ├─ sticker.js           sayfaya konan sticker ve metin kutuları
 │  ├─ yazibicim.js         yazma ekranı biçim çubuğu + renk aralıkları
 │  ├─ pdfyaz.js            kitabı PDF olarak dışa aktarma (elle PDF kurucu)
 │  ├─ ogren.js             seçilen kelimeyi TDK + Vikipedi'de arar (çekim eki çözümü)
@@ -534,6 +535,69 @@ Metni değiştirirsen `app.js` içindeki `DUYURU_SURUM` değerini de artır: kut
 
 Dar ekranda tam genişliğe yayılır; her iki düzende de üst çubuğun düğmelerini
 kapatmaz.
+
+---
+
+### Vitrin görünümü
+
+Ayarlar → **Raf görünümü** ile iki düzen arasında geçilir:
+
+- **Ahşap raf** (varsayılan) — kitaplar sırtları dönük, raflara dizili.
+- **Vitrin** — kitaplar **ön kapakları dönük**, tek tek, ızgarada; altlarında yazar ve
+  kitap adı. Arka planın rengi Ayarlar'dan seçilir.
+
+Vitrinde her kitap 360° çevrilebilir ve **bırakıldıktan 5 saniye sonra kendiliğinden
+ön yüzüne döner**. Dönüş en kısa yoldan yapılır: 350° çevrilmiş bir kitap geriye 10°
+gider, tam turu tekrar atmaz. Kitaba tıklamak yine kitap sahnesini açar.
+
+### Yazma ekranı: yazı tipi ve sayfa rengi
+
+- **16 yazı tipi** (6 eski + 10 yeni). Hepsi sistem yığını; dışarıdan font dosyası
+  indirilmez, çevrimdışı çalışır.
+- **Kendi fontunu yükle:** biçim çubuğundaki yükleme tuşu. TTF/OTF/WOFF/WOFF2 kabul
+  edilir, `FontFace` ile tarayıcıya tanıtılır ve **kitapla birlikte saklanır** — kitap
+  yeniden açıldığında geri yüklenir. Dosya hiçbir sunucuya gitmez.
+- **Sayfa rengi:** 10 kâğıt tonu + serbest renk. Koyu kâğıt seçilirse yazı rengi
+  otomatik olarak açık tona döner. Renk kitapta saklanır ve **okuma ekranında da**
+  geçerlidir.
+
+---
+
+## Sticker ve metin kutusu
+
+Sayfaya konan iki yeni öğe var. İkisi de görsellerle **aynı yerleşim modelini**
+kullanıyor: sayfada yüzde koordinat, aynı sürükleme, aynı "çift tıkla düzenle"
+kuralı. Kayıtlar kitabın metin kaydında sayfa sayfa duruyor
+(`metinler[id].stickerlar` ve `.kutular`).
+
+### Sticker — hem okurken hem yazarken
+
+| Boy | Sınır | Nerede |
+|---|---|---|
+| **Satır** (ince yatay dikdörtgen) | 50 karakter | Yazma çubuğu → *Sticker* · Okuma çubuğu → sticker düğmesi |
+| **Kare** (daha büyük) | 100 karakter | aynı |
+
+Sekiz renk seçeneği var. **Yazı ne taşar ne fazla küçük kalır:** punto, karakter
+sayısının stickerın kapasitesine oranından seçiliyor — kısa not büyük yazılır, dolu
+sticker küçülür ama okunur tabanın (×0,62) altına inmez. Yapıştırdıktan sonra
+sürüklenir, **çift tıklayınca** metni/boyu/rengi yeniden düzenlenir, aynı pencereden
+silinir.
+
+Okuma ekranında eklenen sticker anında kaydedilir ve sayfa metnine dokunulmaz —
+taranmış PDF'lerde de çalışır.
+
+### Metin kutusu ve serbest yerleşim
+
+Yeni bir kitap ilk açıldığında sayfa düzeni sorulur:
+
+- **Satır satır yaz** — klasik yol, metin sayfaya baştan sona akar (varsayılan; sayfası
+  dolu olan mevcut kitaplarda hiç sorulmaz, davranışları değişmez).
+- **Serbest yerleşim** — metin sayfaya doğrudan yazılmaz; **kutu olarak** oluşur ve
+  istediğin yere sürüklenip sabitlenir. Şiir, afiş, albüm sayfası için.
+
+Seçim kitapta saklanır. Her iki kipte de biçim çubuğundaki **Metin kutusu** düğmesiyle
+kutu eklenebilir; kutular da görseller gibi **çift tıklamayla** yeniden düzenlenir
+(metin ve hizalama), aynı pencereden silinir.
 
 ---
 

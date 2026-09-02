@@ -379,3 +379,78 @@ html[data-isik="gece"] .sayfa__boya { color: rgba(226, 224, 212, .84); }
   max-width: 100%;
   flex-wrap: wrap;
 }
+
+/* ============================================================
+   Kapak kırpma ekranı
+   ============================================================ */
+/* Kırpma alanı görselin kutusuna BİREBİR sarılır.
+   Eskiden alan ızgaraydı ve görsel ortalanıyordu; kenarlarda boşluk kalınca
+   çerçevenin yüzdeleri (alanın %'si) görselin kendi piksellerine denk
+   gelmiyor, kırpılan bölge kayıyordu. inline-block ile kutu = görsel. */
+.kirp-sarmal {
+  text-align: center;
+  margin-bottom: 12px;
+}
+.kirp-alan {
+  position: relative;
+  display: inline-block;
+  line-height: 0;
+  max-width: 100%;
+  border-radius: var(--r-s);
+  overflow: hidden;
+  background: rgba(var(--golge-rgb), .45);
+  touch-action: none;
+  user-select: none;
+}
+.kirp-resim {
+  /* Kutu görsele sarıldığı için burada ek bir yerleştirme gerekmiyor. */
+  display: block;
+  max-width: 100%;
+  max-height: 46vh;
+  object-fit: contain;
+  pointer-events: none;
+}
+.kirp-cerceve {
+  position: absolute;
+  border: 2px solid var(--pirinc);
+  border-radius: 2px;
+  cursor: move;
+  /* Dışarısı karartılır: kırpılacak alan net görünür */
+  box-shadow: 0 0 0 9999px rgba(8, 9, 20, .58);
+}
+.kirp-tut {
+  position: absolute;
+  width: 16px; height: 16px;
+  background: var(--pirinc);
+  border-radius: 3px;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, .45);
+}
+.kirp-tut--sol-ust  { left: -9px; top: -9px;  cursor: nwse-resize; }
+.kirp-tut--sag-ust  { right: -9px; top: -9px; cursor: nesw-resize; }
+.kirp-tut--sol-alt  { left: -9px; bottom: -9px; cursor: nesw-resize; }
+.kirp-tut--sag-alt  { right: -9px; bottom: -9px; cursor: nwse-resize; }
+
+.kirp-alt {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  flex-wrap: wrap;
+}
+.kirp-olcu {
+  font-size: 12.5px;
+  color: var(--metin-silik);
+  font-variant-numeric: tabular-nums;
+}
+
+/* Sticker penceresi */
+.sticker-oniz {
+  display: grid;
+  place-items: center;
+  min-height: 150px;
+  margin-bottom: 14px;
+  --sw: 300px;
+}
+.sticker-girdi { resize: vertical; min-height: 74px; font-family: 'Jost', system-ui, sans-serif; }
+.sticker-sayac { float: right; color: var(--metin-silik); font-size: 11.5px; }
+.bicim-renkler button[aria-pressed="true"] { outline: 2px solid var(--pirinc); outline-offset: 2px; }

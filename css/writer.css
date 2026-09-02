@@ -356,7 +356,11 @@
   opacity: 0;
   transition: opacity var(--hiz);
 }
-.kgorsel.secili .kgorsel__tut { opacity: 1; }
+/* Tutamak üç türde de görünür: görsel, sticker ve metin kutusu aynı
+   yeniden boyutlandırma düzeneğini paylaşıyor. */
+.kgorsel.secili .kgorsel__tut,
+.ksticker.secili .kgorsel__tut,
+.kmetin.secili .kgorsel__tut { opacity: 1; }
 
 /* metnin önündeki görsel yazının üstüne çıkar */
 .sayfa--yazilir .sayfa__yazac { z-index: 2; }
@@ -481,3 +485,108 @@
   text-align: justify;
 }
 .sayfa--yazilir.boyali .sayfa__yazac { color: transparent; }
+
+/* ============================================================
+   Sayfa (kâğıt) rengi
+   ------------------------------------------------------------
+   Kitap kaydındaki sayfaRengi verilince kâğıt o renge boyanır ve
+   yazı rengi otomatik olarak okunur tona çevrilir (js/writer.js).
+   Renk verilmezse mevcut kâğıt dokusu hiç değişmeden kalır.
+   ============================================================ */
+.yazma.kagit-ozel .sayfa__ic,
+.yazma.kagit-ozel .sayfa {
+  background: var(--kagit-renk) !important;
+}
+.yazma.kagit-ozel .sayfa__metin,
+.yazma.kagit-ozel #yazac,
+.yazma.kagit-ozel .sayfa__boya {
+  color: var(--kagit-metin);
+}
+.yazma.kagit-ozel #yazac { caret-color: var(--kagit-metin); }
+
+/* ============================================================
+   Sayfaya konan kutular: sticker ve metin kutusu
+   ------------------------------------------------------------
+   Görsel katmanıyla aynı yerleşim mantığı (yüzde koordinat), aynı
+   sürükleme tutamağı. Yazma ekranında düzenlenir, okuma ekranında
+   yalnız görünür.
+   ============================================================ */
+.sayfa__kutular {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  pointer-events: none;
+}
+.sayfa__kutular.duzenlenir { pointer-events: auto; }
+/* Seçim varken katman metnin üstüne çıkar ki sürükleme isabet alsın */
+.sayfa__kutular.secimVar { z-index: 6; }
+
+.ksticker,
+.kmetin {
+  position: absolute;
+  pointer-events: auto;
+}
+
+/* ---------- sticker ---------- */
+.ksticker {
+  display: grid;
+  place-items: center;
+  padding: 4% 5%;
+  border-radius: 6px;
+  background: var(--st-renk);
+  color: var(--st-yazi);
+  box-shadow: 0 6px 14px rgba(20, 22, 42, .28), 0 1px 0 rgba(255, 255, 255, .5) inset;
+  transform: rotate(-.6deg);
+}
+.ksticker--satir { aspect-ratio: 1 / var(--st-oran, .28); }
+.ksticker--kare { aspect-ratio: 1 / 1; padding: 8%; }
+
+.ksticker__yazi {
+  font-family: 'Jost', system-ui, sans-serif;
+  /* Punto, karakter sayısına göre js/sticker.js → puntoBul ile seçiliyor:
+     kısa not büyük, dolu sticker küçük ama okunur kalıyor. */
+  font-size: calc(var(--sw, 300px) * .034 * var(--st-punto, 1));
+  line-height: 1.28;
+  text-align: center;
+  width: 100%;
+  overflow-wrap: break-word;
+  word-break: break-word;
+  hyphens: auto;
+}
+.ksticker--kare .ksticker__yazi { line-height: 1.35; }
+
+/* ---------- metin kutusu ---------- */
+.kmetin {
+  padding: 2px 4px;
+  border-radius: 4px;
+}
+.sayfa__kutular.duzenlenir .kmetin {
+  outline: 1px dashed rgba(42, 45, 75, .28);
+  outline-offset: 2px;
+}
+.kmetin__yazi { white-space: pre-wrap; }
+
+/* ---------- seçim ve tutamak ---------- */
+.sayfa__kutular .secili {
+  outline: 2px solid var(--pirinc);
+  outline-offset: 3px;
+}
+
+/* Metin kutusu penceresindeki önizleme */
+.kutu-oniz {
+  display: grid;
+  place-items: center;
+  padding: 16px 10px;
+  margin-bottom: 14px;
+  border-radius: var(--r-s);
+  background: rgba(var(--golge-rgb), .35);
+}
+.kutu-oniz__kagit {
+  background: var(--krem-sicak, #F6F3E7);
+  color: #2A2D4B;
+  padding: 10px 12px;
+  border-radius: 3px;
+  min-height: 44px;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, .3);
+}
+.kutu-oniz__kagit .kmetin__yazi { white-space: pre-wrap; }

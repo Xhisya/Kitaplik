@@ -574,3 +574,10 @@
 /* Yakınken sahnenin "el" imleci metnin üstünde geçerli olmasın. */
 .okuma__sahne.yakin .sayfa__metin { cursor: text; }
 .okuma__sahne.yakin:active .sayfa__metin { cursor: text; }
+
+/* Kitabın kendi sayfa rengi (yazma ekranında seçilir) okuma ekranında da geçerli */
+.okuma.kagit-ozel .sayfa__ic,
+.okuma.kagit-ozel .sayfa {
+  background: var(--kagit-renk) !important;
+}
+.okuma.kagit-ozel .sayfa__metin { color: var(--kagit-metin); }

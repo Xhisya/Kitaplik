@@ -145,7 +145,9 @@ window.KT = window.KT || {};
             sayfalar: (m && m.sayfalar) || null,
             bicimler: (m && m.bicimler) || [],
             gorseller: (m && m.gorseller) || [],
-            renkler: (m && m.renkler) || []
+            renkler: (m && m.renkler) || [],
+            stickerlar: (m && m.stickerlar) || [],
+            kutular: (m && m.kutular) || []
           };
         });
     },
@@ -156,6 +158,8 @@ window.KT = window.KT || {};
         if (ek.bicimler) kayit.bicimler = ek.bicimler;
         if (ek.gorseller) kayit.gorseller = ek.gorseller;
         if (ek.renkler) kayit.renkler = ek.renkler;
+        if (ek.stickerlar) kayit.stickerlar = ek.stickerlar;
+        if (ek.kutular) kayit.kutular = ek.kutular;
       }
       return islem('metinler', 'readwrite', function (s) { s.put(kayit); })
         .then(function () { degisimiDuyur(id); });

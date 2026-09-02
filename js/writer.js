@@ -17,6 +17,8 @@ window.KT = window.KT || {};
     sonSecim: null,
     sonMetin: '',
     gorseller: [],      /* sayfa başına [{id, x, y, en, opaklik, eskiz, onde}] */
+    stickerlar: [],     /* sayfa başına sticker kayıtları */
+    kutular: [],        /* sayfa başına metin kutuları */
     gorselHarita: {},   /* gorselId -> {ham, eskiz, oran} adresleri */
     secili: null,       /* seçili görselin id'si */
     aktif: 0,
@@ -44,6 +46,102 @@ window.KT = window.KT || {};
     bicimUygula();
     if (bicimCubugu) bicimCubugu.tazele(bicim);
     kirlet();
+  }
+
+  /* ---------- sayfa (kâğıt) rengi ----------
+     Kitap kaydında saklanır; hem yazma hem okuma ekranında geçerlidir.
+     Sayfanın kendi rengi verilmezse mevcut kâğıt dokusu korunur. */
+  function sayfaRengiSec(kod) {
+    if (!d.kitap) return;
+    if (!/^#[0-9a-fA-F]{6}$/.test(String(kod || ''))) return;
+    d.kitap.sayfaRengi = kod;
+    sayfaRenginiUygula();
+    KT.depo.yamala(d.kitap.id, { sayfaRengi: kod }).catch(function () {});
+  }
+
+  function sayfaRenginiUygula() {
+    var ekran = $('.yazma');
+    if (!ekran) return;
+    var renk = d.kitap && d.kitap.sayfaRengi;
+    if (renk) {
+      ekran.style.setProperty('--kagit-renk', renk);
+      /* Koyu kâğıtta yazı otomatik açılır, yoksa okunmaz. */
+      ekran.style.setProperty('--kagit-metin', KT.aciklik(renk) > 0.5 ? '#2A2D4B' : '#EFEDE3');
+      ekran.classList.add('kagit-ozel');
+    } else {
+      ekran.style.removeProperty('--kagit-renk');
+      ekran.style.removeProperty('--kagit-metin');
+      ekran.classList.remove('kagit-ozel');
+    }
+  }
+
+  /* ---------- kullanıcının yazı tipi ----------
+     Font dosyası kitapla birlikte IndexedDB'ye yazılır; kitap yeniden
+     açıldığında ac() içinde AYNI SIRAYLA geri yüklenir — biçim kayıtları
+     font dizinine baktığı için sıra kararlı olmalı. Dışarı hiçbir şey gitmez. */
+  function ozelFontKaydet(dosya) {
+    if (!d.kitap) return;
+    KT.depo.dosya(d.kitap.id).then(function (mevcut) {
+      var liste = (mevcut && mevcut.fontlar) || [];
+      liste.push({ ad: dosya.name, veri: dosya });
+      return KT.depo.dosyaYaz(d.kitap.id, {
+        fontlar: liste.slice(0, KT.bicim.OZEL_EN_COK)
+      });
+    }).catch(function (h) {
+      console.warn('[yazma] font saklanamadı:', h && h.message);
+    });
+  }
+
+  /** Silinen fontu kitabın saklanan listesinden de düşürür. */
+  function ozelFontSil(sira) {
+    if (!d.kitap || sira < 0) return;
+    KT.depo.dosya(d.kitap.id).then(function (mevcut) {
+      var liste = (mevcut && mevcut.fontlar) || [];
+      if (sira >= liste.length) return null;
+      liste.splice(sira, 1);
+      return KT.depo.dosyaYaz(d.kitap.id, { fontlar: liste });
+    }).catch(function (h) {
+      console.warn('[yazma] font silinemedi:', h && h.message);
+    });
+  }
+
+  /* ---------- seçime yazı tipi ----------
+     Renkte olduğu gibi: imleçle işaretlenen parça karakter aralığı olarak
+     saklanır ve yalnız o parça o fontla çizilir. Seçim yoksa sayfanın
+     genel yazı tipi değişir. */
+  function fontSecildi(dizin) {
+    var secim = d.sonSecim;
+    var yazac = $('#yazac');
+    if (secim && yazac && secim.s > secim.b && secim.s <= yazac.value.length) {
+      d.renkler[d.aktif] = KT.bicim.aralikEkle(renkListesi(), secim.b, secim.s, { font: dizin });
+      boyaCiz();
+      kirlet();
+      var kelime = yazac.value.slice(secim.b, secim.s).trim();
+      KT.bildir('“' + KT.kisalt(kelime, 24) + '” için yazı tipi değişti.');
+      return true;
+    }
+    return false;
+  }
+
+  /* ---------- yazım kipini sonradan değiştirme ---------- */
+  function yazimKipiDegistir() {
+    var simdiki = yazimKipi();
+    var hedef = simdiki === 'serbest' ? 'satir' : 'serbest';
+    var adlar = { satir: 'Satır satır yazma', serbest: 'Serbest yerleşim' };
+
+    KT.onay(adlar[hedef] + 'e geç?',
+      hedef === 'serbest'
+        ? 'Metni kutular hâlinde koyup istediğin yere sürükleyeceksin. Sayfaya ' +
+          'yazdığın mevcut metin silinmez, olduğu gibi kalır.'
+        : 'Metni yeniden sayfaya satır satır yazacaksın. Eklediğin metin kutuları ' +
+          'silinmez, yerlerinde durur.',
+      'Geç').then(function (evet) {
+        if (!evet) return;
+        d.kitap.yazimKipi = hedef;
+        yazimKipiUygula();
+        KT.depo.yamala(d.kitap.id, { yazimKipi: hedef }).catch(function () {});
+        KT.bildir(adlar[hedef] + ' açık.');
+      });
   }
 
   function bicimUygula() {
@@ -259,6 +357,7 @@ window.KT = window.KT || {};
     bicimUygula();
     if (bicimCubugu) bicimCubugu.tazele(bicimAl());
     gorselleriCiz();
+    kutulariCiz();
     d.sonMetin = yazac.value;
     d.sonSecim = null;
     boyaCiz();
@@ -339,13 +438,14 @@ window.KT = window.KT || {};
 
   function gorselSec(id) {
     d.secili = id;
-    KT.$$('.kgorsel').forEach(function (k) {
+    /* Görsel, sticker ve metin kutusu aynı seçim düzeneğini paylaşır. */
+    KT.$$('.kgorsel, .ksticker, .kmetin').forEach(function (k) {
       k.classList.toggle('secili', k.dataset.id === id);
     });
-    /* Yazaç (z:2) bütün sayfayı kaplar; seçili görselin sürüklenebilmesi için
+    /* Yazaç (z:2) bütün sayfayı kaplar; seçili öğenin sürüklenebilmesi için
        katman geçici olarak onun üstüne alınır, seçim bırakılınca geri iner. */
-    KT.$$('.sayfa__gorseller').forEach(function (kat) {
-      kat.classList.toggle('secimVar', !!id && !!KT.$('.kgorsel.secili', kat));
+    KT.$$('.sayfa__gorseller, .sayfa__kutular').forEach(function (kat) {
+      kat.classList.toggle('secimVar', !!id && !!KT.$('.secili', kat));
     });
     panelTazele();
   }
@@ -463,6 +563,365 @@ window.KT = window.KT || {};
     kirlet();
   }
 
+  /* ============================================================
+     Sayfaya konan kutular: sticker ve metin kutusu
+     ------------------------------------------------------------
+     İkisi de görsellerle aynı modeli kullanıyor: sayfada yüzde
+     koordinat, aynı sürükleme, aynı "çift tıkla düzenle" kuralı.
+     Kayıtlar sayfa başına iki dizide tutuluyor:
+       d.stickerlar[sayfa]  ve  d.kutular[sayfa]
+     ============================================================ */
+
+  function stickerListesi(i) {
+    if (i === undefined) i = d.aktif;
+    if (!d.stickerlar[i]) d.stickerlar[i] = [];
+    return d.stickerlar[i];
+  }
+
+  function kutuListesi(i) {
+    if (i === undefined) i = d.aktif;
+    if (!d.kutular[i]) d.kutular[i] = [];
+    return d.kutular[i];
+  }
+
+  /** Sayfadaki bütün yerleştirilebilir kayıtlar (çizim sırasıyla). */
+  function yerlesikler(i) {
+    return kutuListesi(i).concat(stickerListesi(i));
+  }
+
+  /** Seçili kayıt görselde de olabilir, sticker/kutuda da. */
+  function seciliKayit() {
+    if (!d.secili) return null;
+    var hepsi = gorselListesi().concat(yerlesikler());
+    for (var i = 0; i < hepsi.length; i++) {
+      if (hepsi[i].id === d.secili) return hepsi[i];
+    }
+    return null;
+  }
+
+  function kutulariCiz() {
+    var sag = KT.$('.sayfa--yazilir');
+    if (!sag) return;
+    var eski = KT.$('.sayfa__kutular', sag);
+    if (eski) eski.remove();
+
+    var katman = KT.sticker.katman(yerlesikler(), true, bicimAl());
+    sag.appendChild(katman);
+
+    if (d.secili) {
+      var k = KT.$('[data-id="' + d.secili + '"]', katman);
+      if (k) {
+        k.classList.add('secili');
+        /* Yazaç bütün sayfayı kaplıyor; seçili kutu sürüklenebilsin diye
+           katman geçici olarak öne alınır (görsellerdeki ile aynı çözüm). */
+        katman.classList.add('secimVar');
+      }
+    }
+
+    /* sol sayfadaki yankı */
+    var sol = $('#yazmaSol');
+    var eskiSol = KT.$('.sayfa__kutular', sol);
+    if (eskiSol) eskiSol.remove();
+    if (d.aktif > 0) {
+      sol.appendChild(KT.sticker.katman(yerlesikler(d.aktif - 1), false, bicimAl(d.aktif - 1)));
+    }
+  }
+
+  /* ---------- sticker ---------- */
+
+  function stickerEkle() {
+    KT.sticker.pencere(null).then(function (s) {
+      if (!s) return;
+      stickerListesi().push(s);
+      d.secili = s.id;
+      kutulariCiz();
+      kirlet();
+      KT.bildir('Sticker yapıştırıldı — sürükleyerek yerleştir.');
+    });
+  }
+
+  function stickerDuzenle(kayit) {
+    KT.sticker.pencere(kayit).then(function (s) {
+      if (!s) return;
+      var liste = stickerListesi();
+      var i = liste.indexOf(kayit);
+      if (i < 0) return;
+      if (s.sil) liste.splice(i, 1);
+      else liste[i] = s;
+      d.secili = s.sil ? null : s.id;
+      kutulariCiz();
+      kirlet();
+      KT.bildir(s.sil ? 'Sticker kaldırıldı.' : 'Sticker güncellendi.');
+    });
+  }
+
+  /* ---------- metin kutusu ---------- */
+
+  /**
+   * Metin kutusu penceresi. Serbest yerleşim kipinde metin sayfaya
+   * doğrudan yazılmaz; burada yazılıp sayfaya kutu olarak konur.
+   */
+  /**
+   * Metin kutusu penceresi.
+   * Her kutunun KENDİ yazı tipi, rengi ve puntosu vardır; sayfanın genel
+   * biçimini ve öbür kutuları etkilemez. Genişlik sayfada tutamaktan
+   * çekilerek de ayarlanabiliyor — burada sayısal olarak da veriliyor;
+   * kutu daraldıkça metin alt satıra iner, genişledikçe yukarı çıkar.
+   */
+  function metinKutusuPenceresi(mevcut) {
+    return new Promise(function (coz) {
+      var karar = null;
+      /* Kutunun biçimi yoksa sayfanınkinden başlar; sonra bağımsızlaşır. */
+      var bicim = KT.bicim.duzelt((mevcut && mevcut.bicim) || bicimAl());
+      var secilenHiza = (mevcut && mevcut.hiza) || 'left';
+      var genislik = (mevcut && mevcut.en) || 56;
+
+      var girdi = el('textarea', {
+        sinif: 'girdi', rows: '5',
+        placeholder: 'Bu kutuya yazılacak metin…'
+      });
+      girdi.value = (mevcut && mevcut.metin) || '';
+
+      var oniz = el('div', { sinif: 'kutu-oniz' });
+      function onizle() {
+        oniz.innerHTML = '';
+        var kutu = el('div', { sinif: 'kutu-oniz__kagit' });
+        var yazi = el('div', { sinif: 'kmetin__yazi', metin: girdi.value || 'Örnek metin' });
+        KT.bicim.uygula(yazi, bicim);
+        yazi.style.textAlign = secilenHiza;
+        kutu.style.width = genislik + '%';
+        kutu.appendChild(yazi);
+        oniz.appendChild(kutu);
+      }
+      girdi.addEventListener('input', onizle);
+
+      /* --- yazı tipi (kutuya özel) --- */
+      var fontSec = el('select', { sinif: 'girdi', 'aria-label': 'Kutunun yazı tipi' });
+      KT.bicim.FONTLAR.forEach(function (f, i) {
+        fontSec.appendChild(el('option', {
+          value: String(i), metin: f.ad + (f.ozel ? ' ★' : ''), stil: 'font-family:' + f.yigin
+        }));
+      });
+      fontSec.value = String(bicim.font);
+      fontSec.addEventListener('change', function () {
+        bicim.font = parseInt(fontSec.value, 10);
+        onizle();
+      });
+
+      /* --- renk (kutuya özel) --- */
+      var renkSatiri = el('div', { sinif: 'bicim-renkler' });
+      KT.bicim.RENKLER.forEach(function (r) {
+        renkSatiri.appendChild(el('button', {
+          type: 'button', title: r.ad, 'aria-label': r.ad,
+          stil: 'background:' + r.kod,
+          'aria-pressed': String(r.kod.toLowerCase() === String(bicim.renk).toLowerCase()),
+          onclick: function () {
+            bicim.renk = r.kod;
+            KT.$$('button', renkSatiri).forEach(function (x) {
+              x.setAttribute('aria-pressed', String(x.title === r.ad));
+            });
+            onizle();
+          }
+        }));
+      });
+      var ozelRenk = el('input', { type: 'color', sinif: 'bicim-ozelrenk',
+        'aria-label': 'Özel renk', value: bicim.renk });
+      ozelRenk.addEventListener('input', function () { bicim.renk = ozelRenk.value; onizle(); });
+      renkSatiri.appendChild(ozelRenk);
+
+      /* --- punto --- */
+      var puntoYazi = el('span', { sinif: 'olcu-satir__deger' });
+      var puntoG = el('input', {
+        type: 'range', sinif: 'okuma__kaydirac',
+        min: '0.55', max: '2.2', step: '0.05', value: String(bicim.punto)
+      });
+      puntoG.addEventListener('input', function () {
+        bicim.punto = parseFloat(puntoG.value);
+        puntoYazi.textContent = '%' + Math.round(bicim.punto * 100);
+        onizle();
+      });
+
+      /* --- genişlik (kırpma) --- */
+      var enYazi = el('span', { sinif: 'olcu-satir__deger' });
+      var enG = el('input', {
+        type: 'range', sinif: 'okuma__kaydirac',
+        min: String(KT.sticker.EN_KUCUK), max: '100', step: '1', value: String(genislik)
+      });
+      enG.addEventListener('input', function () {
+        genislik = parseInt(enG.value, 10);
+        enYazi.textContent = '%' + genislik;
+        onizle();
+      });
+
+      /* --- hizalama --- */
+      var hizaSecim = el('div', { sinif: 'secim', stil: 'max-width:320px' });
+      [{ k: 'left', a: 'Sola' }, { k: 'center', a: 'Ortala' }, { k: 'right', a: 'Sağa' }]
+        .forEach(function (h) {
+          hizaSecim.appendChild(el('button', {
+            type: 'button', sinif: 'secim__ogesi', metin: h.a,
+            'aria-pressed': String(secilenHiza === h.k),
+            onclick: function () {
+              secilenHiza = h.k;
+              KT.$$('.secim__ogesi', hizaSecim).forEach(function (x) {
+                x.setAttribute('aria-pressed', String(x.textContent === h.a));
+              });
+              onizle();
+            }
+          }));
+        });
+
+      var govde = el('div', null,
+        oniz,
+        el('label', { sinif: 'alan' },
+          el('span', { sinif: 'alan__etiket', metin: 'Metin' }), girdi),
+        el('div', { sinif: 'ayar-satiri' },
+          el('div', null, el('div', { sinif: 'ayar-satiri__ad', metin: 'Yazı tipi' })), fontSec),
+        el('div', { sinif: 'ayar-satiri' },
+          el('div', null, el('div', { sinif: 'ayar-satiri__ad', metin: 'Renk' })), renkSatiri),
+        el('div', { sinif: 'olcu-satir' },
+          el('span', { sinif: 'olcu-satir__ad', metin: 'Punto' }), puntoG, puntoYazi),
+        el('div', { sinif: 'olcu-satir' },
+          el('span', { sinif: 'olcu-satir__ad', metin: 'Genişlik' }), enG, enYazi),
+        el('div', { sinif: 'ayar-satiri' },
+          el('div', null, el('div', { sinif: 'ayar-satiri__ad', metin: 'Hizalama' })), hizaSecim),
+        el('div', { sinif: 'detay__dugmeler', stil: 'margin-top:18px' },
+          mevcut ? el('button', {
+            sinif: 'dugme dugme--hayalet dugme--tehlike', metin: 'Sil',
+            onclick: function () { karar = { sil: true }; KT.kipKapat(); }
+          }) : null,
+          el('button', { sinif: 'dugme dugme--hayalet', metin: 'Vazgeç',
+            onclick: function () { KT.kipKapat(); } }),
+          el('button', {
+            sinif: 'dugme dugme--birincil', metin: mevcut ? 'Güncelle' : 'Sayfaya koy',
+            onclick: function () {
+              var metin = girdi.value;
+              if (!metin.trim()) { KT.bildir('Kutuya bir şeyler yaz.', 'hata'); return; }
+              var temel = mevcut || KT.sticker.yeniKutu(metin);
+              karar = Object.assign({}, temel, {
+                metin: metin, hiza: secilenHiza, en: genislik,
+                bicim: { font: bicim.font, punto: bicim.punto, renk: bicim.renk, hiza: secilenHiza }
+              });
+              KT.kipKapat();
+            }
+          })
+        )
+      );
+
+      KT.kipAc({
+        ustlik: 'Metin kutusu',
+        baslik: mevcut ? 'Kutuyu düzenle' : 'Sayfaya metin kutusu koy',
+        dar: true,
+        altlik: 'Kutunun yazı tipi ve rengi yalnız kendisine aittir. Genişliğini ' +
+                'buradan ya da sayfada köşesinden çekerek ayarlarsın; metin ona göre ' +
+                'satırlara yayılır. Sonradan çift tıklayarak yeniden düzenlersin.',
+        govde: govde,
+        kapaninca: function () { coz(karar); }
+      });
+
+      puntoYazi.textContent = '%' + Math.round(bicim.punto * 100);
+      enYazi.textContent = '%' + genislik;
+      onizle();
+      setTimeout(function () { girdi.focus(); }, 80);
+    });
+  }
+
+  function metinKutusuEkle() {
+    metinKutusuPenceresi(null).then(function (k) {
+      if (!k) return;
+      kutuListesi().push(k);
+      d.secili = k.id;
+      kutulariCiz();
+      kirlet();
+      KT.bildir('Metin kutusu eklendi — sürükleyerek yerleştir.');
+    });
+  }
+
+  function metinKutusuDuzenle(kayit) {
+    metinKutusuPenceresi(kayit).then(function (k) {
+      if (!k) return;
+      var liste = kutuListesi();
+      var i = liste.indexOf(kayit);
+      if (i < 0) return;
+      if (k.sil) liste.splice(i, 1);
+      else liste[i] = k;
+      d.secili = k.sil ? null : k.id;
+      kutulariCiz();
+      kirlet();
+      KT.bildir(k.sil ? 'Kutu kaldırıldı.' : 'Kutu güncellendi.');
+    });
+  }
+
+  /** Çift tıklanan kaydı türüne göre düzenlemeye açar. */
+  function kaydiDuzenle(id) {
+    var s = stickerListesi().filter(function (x) { return x.id === id; })[0];
+    if (s) { stickerDuzenle(s); return true; }
+    var k = kutuListesi().filter(function (x) { return x.id === id; })[0];
+    if (k) { metinKutusuDuzenle(k); return true; }
+    return false;
+  }
+
+  /* ---------- yazım kipi ----------
+     'satir'   → metin sayfaya satır satır yazılır (varsayılan, eski davranış)
+     'serbest' → metin kutulara yazılır, sayfanın istenen yerine konur */
+  function yazimKipi() {
+    return (d.kitap && d.kitap.yazimKipi === 'serbest') ? 'serbest' : 'satir';
+  }
+
+  function yazimKipiUygula() {
+    var kok = KT.$('.yazma');
+    if (kok) kok.classList.toggle('yazma--serbest', yazimKipi() === 'serbest');
+  }
+
+  /**
+   * Kitap ilk kez açıldığında hangi kiple yazılacağını sorar.
+   * Yanıt kitapta saklanır; bir daha sorulmaz. Sayfalarında yazı olan
+   * kitaplarda hiç sorulmaz — mevcut kitapların davranışı değişmez.
+   */
+  function yazimKipiSor() {
+    if (!d.kitap || d.kitap.yazimKipi) return Promise.resolve();
+    var doluMu = d.sayfalar.some(function (s) { return (s || '').trim(); });
+    if (doluMu) { d.kitap.yazimKipi = 'satir'; return Promise.resolve(); }
+
+    return new Promise(function (coz) {
+      var secim = null;
+      function sec(kip) {
+        secim = kip;
+        KT.kipKapat();
+      }
+      var govde = el('div', { sinif: 'yollar' },
+        el('button', { sinif: 'yol', onclick: function () { sec('satir'); } },
+          el('div', { sinif: 'yol__ad', metin: 'Satır satır yaz' }),
+          el('div', { sinif: 'yol__aciklama', metin:
+            'Klasik yol: metin sayfaya baştan sona akar, satırlar kendiliğinden diziliir. ' +
+            'Roman, hikâye, deneme için.' })
+        ),
+        el('button', { sinif: 'yol', onclick: function () { sec('serbest'); } },
+          el('div', { sinif: 'yol__ad', metin: 'Serbest yerleşim' }),
+          el('div', { sinif: 'yol__aciklama', metin:
+            'Metin kutular hâlinde oluşur; her kutuyu sayfanın istediğin yerine ' +
+            'sürükleyip sabitlersin. Şiir, afiş, albüm sayfası için.' })
+        )
+      );
+      KT.kipAc({
+        ustlik: 'Nasıl yazalım?',
+        baslik: 'Sayfa düzeni',
+        altlik: 'Bunu şimdi seçiyorsun; sonradan biçim çubuğundaki "Metin kutusu" ile ' +
+                'her iki kipte de kutu ekleyebilirsin.',
+        govde: govde,
+        kapaninca: function () {
+          var kip = secim || 'satir';
+          d.kitap.yazimKipi = kip;
+          KT.depo.yamala(d.kitap.id, { yazimKipi: kip }).catch(function () {});
+          yazimKipiUygula();
+          if (kip === 'serbest') {
+            KT.bildir('Serbest yerleşim açık — "Metin kutusu" ile başla.');
+          }
+          coz();
+        }
+      });
+    });
+  }
+
   /* ---------- sürükleme ve boyutlandırma ----------
      Görsel varsayılan olarak SABİTTİR: tıklamalar içinden geçer, altına yazı
      yazılabilir. Yeniden düzenlemek için üstüne çift tıklanır. */
@@ -471,8 +930,10 @@ window.KT = window.KT || {};
     var durum = null;
 
     /* Sabit görseller tıklamayı almadığı için hedef, koordinattan bulunur. */
+    /* Sabit öğeler tıklamayı almadığı için hedef koordinattan bulunur;
+       görseller, stickerlar ve metin kutuları aynı yolu paylaşır. */
     function noktadakiGorsel(x, y) {
-      var kutular = KT.$$('.sayfa--yazilir .kgorsel');
+      var kutular = KT.$$('.sayfa--yazilir .kgorsel, .sayfa--yazilir .ksticker, .sayfa--yazilir .kmetin');
       for (var i = kutular.length - 1; i >= 0; i--) {
         var r = kutular[i].getBoundingClientRect();
         if (x >= r.left && x <= r.right && y >= r.top && y <= r.bottom) return kutular[i];
@@ -484,6 +945,9 @@ window.KT = window.KT || {};
       var kutu = noktadakiGorsel(e.clientX, e.clientY);
       if (!kutu) return;
       e.preventDefault();
+      /* Sticker ve metin kutusu kendi düzenleme penceresini açar;
+         görsel ise yerinde düzenlenebilir hâle gelir. */
+      if (kaydiDuzenle(kutu.dataset.id)) return;
       gorselSec(kutu.dataset.id);
       KT.bildir('Görsel düzenlenebilir — boşluğa tıklayınca sabitlenir.');
     });
@@ -498,14 +962,14 @@ window.KT = window.KT || {};
 
     sahne.addEventListener('pointerdown', function (e) {
       var tut = e.target.closest ? e.target.closest('.kgorsel__tut') : null;
-      var kutu = e.target.closest ? e.target.closest('.kgorsel') : null;
+      var kutu = e.target.closest ? e.target.closest('.kgorsel, .ksticker, .kmetin') : null;
       if (!kutu) return;
       var sayfa = kutu.closest('.sayfa');
       if (!sayfa || !sayfa.classList.contains('sayfa--yazilir')) return;
 
       e.preventDefault();
       gorselSec(kutu.dataset.id);
-      var y = seciliYerlesim();
+      var y = seciliKayit();
       if (!y) return;
       var kutuOlcu = sayfa.getBoundingClientRect();
       durum = {
@@ -520,7 +984,7 @@ window.KT = window.KT || {};
 
     sahne.addEventListener('pointermove', function (e) {
       if (!durum) return;
-      var y = seciliYerlesim();
+      var y = seciliKayit();
       if (!y) return;
       var dx = (e.clientX - durum.basX) / durum.sayfaEn * 100;
       var dy = (e.clientY - durum.basY) / durum.sayfaBoy * 100;
@@ -530,7 +994,10 @@ window.KT = window.KT || {};
         durum.oge.style.left = y.x + '%';
         durum.oge.style.top = y.y + '%';
       } else {
-        y.en = Math.max(10, Math.min(100, durum.ilkEn + dx));
+        /* Sticker ve metin kutuları görsellerden daha küçük olabilir;
+           taban KT.sticker.EN_KUCUK (%8). */
+        var enAz = (durum.oge.classList.contains('kgorsel')) ? 10 : KT.sticker.EN_KUCUK;
+        y.en = Math.max(enAz, Math.min(100, durum.ilkEn + dx));
         durum.oge.style.width = y.en + '%';
       }
     });
@@ -546,7 +1013,7 @@ window.KT = window.KT || {};
 
     /* boşluğa tıklayınca seçimi bırak */
     sahne.addEventListener('pointerdown', function (e) {
-      if (e.target.closest && (e.target.closest('.kgorsel') || e.target.closest('.gorsel-panel'))) return;
+      if (e.target.closest && (e.target.closest('.kgorsel, .ksticker, .kmetin') || e.target.closest('.gorsel-panel'))) return;
       if (d.secili) gorselSec(null);
     });
   }
@@ -697,7 +1164,10 @@ window.KT = window.KT || {};
     if (!d.kitap) return Promise.resolve();
     d.sayfalar[d.aktif] = $('#yazac').value;
     var ad = ($('#yazmaAd').value || '').trim() || 'Adsız Kitap';
-    return KT.depo.metinYaz(d.kitap.id, d.sayfalar, { bicimler: d.bicimler, gorseller: d.gorseller, renkler: d.renkler })
+    return KT.depo.metinYaz(d.kitap.id, d.sayfalar, {
+      bicimler: d.bicimler, gorseller: d.gorseller, renkler: d.renkler,
+      stickerlar: d.stickerlar, kutular: d.kutular
+    })
       .then(function () {
         return KT.depo.yamala(d.kitap.id, {
           ad: ad,
@@ -753,6 +1223,11 @@ window.KT = window.KT || {};
       var yk = $('#yaziKitap');
       yk.style.setProperty('--renk', KT.kitap3d.renkSec(k));
       yk.style.setProperty('--renk-koyu', KT.kitap3d.koyulastir(KT.kitap3d.renkSec(k), 0.45));
+      sayfaRenginiUygula();
+      /* Kitapla saklanan özel yazı tipleri geri yüklenir. */
+      KT.depo.dosya(id).then(function (dd) {
+        if (dd && dd.fontlar) return KT.bicim.fontlariKur(dd.fontlar);
+      }).catch(function () {});
       return Promise.all([KT.depo.icerik(id), KT.sayfaGorsel.yukle(id)]);
     }).then(function (ikili) {
       var ic = ikili[0];
@@ -760,14 +1235,19 @@ window.KT = window.KT || {};
       d.bicimler = ic.bicimler || [];
       d.gorseller = ic.gorseller || [];
       d.renkler = ic.renkler || [];
+      d.stickerlar = ic.stickerlar || [];
+      d.kutular = ic.kutular || [];
       d.gorselHarita = ikili[1] || {};
       d.secili = null;
       d.aktif = Math.min(d.sayfalar.length - 1, Math.max(0, (d.kitap.okunanSayfa || 1) - 1));
       yakinlikUygula();
       olcuAyarla();
       ciz();
+      yazimKipiUygula();
       durumYaz('Hazır', '');
       setTimeout(function () { $('#yazac').focus(); }, 260);
+      /* İlk açılışta yazım kipini sor (boş kitaplarda). */
+      yazimKipiSor();
     }).catch(function (h) {
       console.error(h);
       KT.bildir(h.message || 'Kitap açılamadı.', 'hata');
@@ -795,10 +1275,25 @@ window.KT = window.KT || {};
     /* biçim çubuğu */
     bicimCubugu = KT.bicim.cubuk({
       al: function () { return bicimAl(); },
-      degisti: bicimYaz,
+      degisti: function (b) {
+        /* Yalnız yazı tipi değiştiyse ve imleçle bir parça seçiliyse,
+           değişiklik sayfanın tamamına değil o parçaya uygulanır. */
+        var onceki = bicimAl();
+        if (b.font !== onceki.font && fontSecildi(b.font)) return;
+        bicimYaz(b);
+      },
       renkSecildi: renkSecildi,
       hepsine: hepsineUygula,
-      resim: gorselEkle
+      resim: gorselEkle,
+      sticker: stickerEkle,
+      metinKutusu: metinKutusuEkle,
+      /* sayfa (kâğıt) rengi — kitap genelinde */
+      sayfaRengiAl: function () { return (d.kitap && d.kitap.sayfaRengi) || ''; },
+      sayfaRengiSecildi: sayfaRengiSec,
+      /* kullanıcının yüklediği font kitapla birlikte saklanır */
+      fontYuklendi: ozelFontKaydet,
+      fontSilindi: ozelFontSil,
+      kipDegistir: yazimKipiDegistir
     });
     $('#yazmaBicim').appendChild(bicimCubugu);
     surukleKur();

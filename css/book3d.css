@@ -111,9 +111,14 @@
   pointer-events: none;
 }
 
+/* Kullanıcının kırptığı görsel AYNEN görünsün: cover kullanılırsa
+   yüzün oranına sığdırmak için kenarlardan kesiyordu. contain ile
+   görselin tamamı, bozulmadan ve kırpılmadan yüze oturuyor; artan
+   yer cildin kendi rengiyle doluyor. Kitabın oranı ve kalınlığı
+   böylece hiç değişmiyor. */
 .kk--on img.kapak-resmi {
   width: 100%; height: 100%;
-  object-fit: cover;
+  object-fit: contain;
   position: absolute;
   inset: 0;
 }
@@ -371,7 +376,15 @@
    altındaki mevcut cilt yüzeyi görünmeye devam ediyor.
    ============================================================ */
 .kk--resimli { overflow: hidden; }
-.kapak-resmi--arka,
+/* Arka kapak da kırpılmadan gösterilir; sırt dar bir şerit olduğu için
+   orada kırpma (cover) daha doğru sonuç veriyor. */
+.kapak-resmi--arka {
+  position: absolute;
+  inset: 0;
+  width: 100%; height: 100%;
+  object-fit: contain;
+  display: block;
+}
 .kapak-resmi--sirt {
   position: absolute;
   inset: 0;

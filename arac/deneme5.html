@@ -80,7 +80,7 @@ async function uygulamayiYukle() {
   localStorage.removeItem('kitaplik.kunye');
 
   const sira = ['ui.js','ayarlar.js','store.js','api.js','senk.js','metin.js','gorsel.js',
-    'sayfagorsel.js','yazibicim.js','pdfyaz.js','ogren.js','hesap.js','pdfyukle.js',
+    'sayfagorsel.js','sticker.js','yazibicim.js','pdfyaz.js','ogren.js','hesap.js','pdfyukle.js',
     'inceleme.js','kunye.js','book3d.js','shelf.js','ekle.js','reader.js','writer.js','app.js'];
   for (const ad of sira) {
     await new Promise((coz, red) => {
@@ -334,9 +334,55 @@ window.fetch = function (girdi, ayar) {
     KT.git('detay', 'kitap-boyut');
     await kosulBekle(() => document.querySelector('#detayBilgi .dugme'), 5000);
     const etiketler = [...document.querySelectorAll('#detayBilgi .dugme')].map(d => d.textContent.trim());
-    dogru(etiketler.some(t => /Arka kapak/.test(t)), 'Arka kapak içe aktarma düğmesi var', JSON.stringify(etiketler));
-    dogru(etiketler.some(t => /Kitap sırtı/.test(t)), 'Kitap sırtı içe aktarma düğmesi var');
-    dogru(etiketler.some(t => /Kapağı değiştir/.test(t)), 'Mevcut kapak düğmesi duruyor');
+    dogru(etiketler.some(t => /Kapak resmi/.test(t)),
+      'Tek "Kapak resmi" girişi var', JSON.stringify(etiketler));
+    dogru(!etiketler.some(t => /Arka kapak|Kitap sırtı|Kapağı değiştir/.test(t)),
+      'Eski üç ayrı kapak düğmesi kaldırıldı (menüye taşındı)');
+
+    /* Menünün içinde dört seçenek olmalı */
+    [...document.querySelectorAll('#detayBilgi .dugme')]
+      .find(d => /Kapak resmi/.test(d.textContent)).click();
+    await kosulBekle(() => /Ön kapak/.test(document.querySelector('#perde').textContent), 5000);
+    const menu = document.querySelector('#perde').textContent;
+    dogru(/Ön kapak yükle/.test(menu), 'Ön kapak yükle seçeneği var');
+    dogru(/Arka kapak yükle/.test(menu), 'Arka kapak yükle seçeneği var');
+    dogru(/Kitap sırtı yükle/.test(menu), 'Kitap sırtı yükle seçeneği var');
+    dogru(/tüm kapakları kaldır/i.test(menu), 'Tümünü kaldır seçeneği var');
+
+    /* İkinci katman: yükle + mevcut olanı sil */
+    [...document.querySelectorAll('#perde .dugme')]
+      .find(d => /Ön kapak yükle/.test(d.textContent)).click();
+    await kosulBekle(() => /Kapak resmini yükle/.test(document.querySelector('#perde').textContent), 5000);
+    const alt = document.querySelector('#perde').textContent;
+    dogru(/Kapak resmini yükle/.test(alt), 'Alt menüde "yükle" var');
+    dogru(/Mevcut kapağı sil/.test(alt), 'Alt menüde "sil" var');
+    const silD = [...document.querySelectorAll('#perde .dugme')]
+      .find(d => /Mevcut kapağı sil/.test(d.textContent));
+    dogru(silD && silD.hasAttribute('disabled'),
+      'Yüklü görsel yokken "sil" kapalı');
+    KT.kipKapat();
+    await bekle(250);
+
+    /* Kırpma ekranı */
+    yazSatir('bilgi', '--- kırpma ekranı ---');
+    const t = document.createElement('canvas');
+    t.width = 400; t.height = 300;
+    const cx = t.getContext('2d');
+    cx.fillStyle = '#B4302A'; cx.fillRect(0, 0, 400, 300);
+    const kaynak = await new Promise(c => t.toBlob(c, 'image/png'));
+    const kirpSozu = KT.gorsel.kirp(kaynak, { baslik: 'Deneme' });
+    await kosulBekle(() => document.querySelector('#perde .kirp-alan'), 5000);
+    dogru(!!document.querySelector('#perde .kirp-cerceve'), 'Kırpma çerçevesi çizildi');
+    dogru(document.querySelectorAll('#perde .kirp-tut').length === 4,
+      'Dört köşe tutamağı var');
+    dogru(/px/.test((document.querySelector('#perde .kirp-olcu') || {}).textContent || ''),
+      'Kırpılacak boyut piksel olarak gösteriliyor',
+      (document.querySelector('#perde .kirp-olcu') || {}).textContent);
+    [...document.querySelectorAll('#perde .dugme')]
+      .find(d => /Kırp ve kullan/.test(d.textContent)).click();
+    const kirpilan = await kirpSozu;
+    dogru(kirpilan && kirpilan.size > 0, 'Kırpma bir görsel üretti',
+      kirpilan && (kirpilan.type + ' · ' + kirpilan.size + ' bayt'));
 
     /* ---------- 9) Kapak yine PDF'in ilk sayfasından ---------- */
     yazSatir('bilgi', '--- Test 9: sihirbazda arama satırı çıkmıyor ---');
@@ -431,6 +477,164 @@ window.fetch = function (girdi, ayar) {
     }
     cerceve.remove();
     localStorage.removeItem('kitaplik.duyuru');
+
+    /* ---------- 11) Sticker ---------- */
+    yazSatir('bilgi', '--- Test 11: sticker modeli ---');
+    const S1 = KT.sticker.yeniSticker('satir', 'Kısa not');
+    const S2 = KT.sticker.yeniSticker('kare', 'x'.repeat(200));
+    dogru(KT.sticker.sinir('satir') === 50, 'Satır stickerda 50 karakter sınırı');
+    dogru(KT.sticker.sinir('kare') === 100, 'Kare stickerda 100 karakter sınırı');
+    dogru(S2.metin.length === 100, 'Uzun metin sınıra kırpıldı', String(S2.metin.length));
+    dogru(S1.tip === 'satir' && S2.tip === 'kare', 'Boy bilgisi kayda yazıldı');
+    dogru(KT.sticker.RENKLER.length >= 6, 'Renk seçenekleri var', String(KT.sticker.RENKLER.length));
+
+    /* Punto: kısa not büyük, dolu sticker küçük — ama tabana oturur */
+    const pKisa = KT.sticker.puntoBul('satir', 'Not');
+    const pDolu = KT.sticker.puntoBul('satir', 'x'.repeat(50));
+    dogru(pKisa > pDolu, 'Kısa metin daha büyük puntoyla yazılıyor', pKisa + ' > ' + pDolu);
+    dogru(pDolu >= 0.6, 'Dolu stickerda punto okunur tabanın altına inmiyor', String(pDolu));
+    dogru(pKisa <= 1, 'Punto tavanı aşmıyor', String(pKisa));
+
+    /* Çizim */
+    const katman = KT.sticker.katman([S1, S2], false, null);
+    dogru(katman.querySelectorAll('.ksticker').length === 2, 'İki sticker çizildi');
+    dogru(!!katman.querySelector('.ksticker--satir') && !!katman.querySelector('.ksticker--kare'),
+      'İki boy da kendi sınıfıyla çizildi');
+    dogru(/Kısa not/.test(katman.textContent), 'Sticker metni yazıldı');
+
+    /* ---------- 12) Metin kutusu ---------- */
+    yazSatir('bilgi', '--- Test 12: metin kutusu ---');
+    const K1 = KT.sticker.yeniKutu('Sayfanın istediğim yerinde duran metin');
+    dogru(K1.tur === 'kutu', 'Kutu kaydı üretildi');
+    const kkatman = KT.sticker.katman([K1], true, null);
+    dogru(!!kkatman.querySelector('.kmetin'), 'Metin kutusu çizildi');
+    dogru(!!kkatman.querySelector('.kgorsel__tut'),
+      'Düzenlenebilir katmanda sürükleme tutamağı var');
+    dogru(/istediğim yerinde/.test(kkatman.textContent), 'Kutu metni yazıldı');
+
+    /* ---------- 13) Depoya kayıt ---------- */
+    yazSatir('bilgi', '--- Test 13: sticker ve kutu saklanıyor ---');
+    await KT.depo.kaydet({ id: 'kutu-kitap', ad: 'Kutulu Kitap', yazar: 'Deneme',
+      tur: 'yazma', icerik: 'metin', sayfaSayisi: 2, oran: .707, yogunluk: 10,
+      harf: 50, renk: '#334', kapakTipi: 'tipo', okunanSayfa: 1 });
+    await KT.depo.metinYaz('kutu-kitap', ['birinci', 'ikinci'], {
+      stickerlar: [[S1], [S2]], kutular: [[K1], []]
+    });
+    const kutuIcerik = await KT.depo.icerik('kutu-kitap');
+    dogru(kutuIcerik.stickerlar && kutuIcerik.stickerlar.length === 2, 'Stickerlar sayfa sayfa saklandı',
+      JSON.stringify((kutuIcerik.stickerlar || []).map(x => x.length)));
+    dogru(kutuIcerik.kutular && kutuIcerik.kutular[0] && kutuIcerik.kutular[0][0].metin === K1.metin,
+      'Metin kutusu saklandı');
+    dogru(kutuIcerik.sayfalar.length === 2, 'Sayfa metinleri bozulmadı');
+
+    /* ---------- 14) Yazma ekranı ---------- */
+    yazSatir('bilgi', '--- Test 14: yazma ekranında kutular ---');
+    KT.git('yazma', 'kutu-kitap');
+    await kosulBekle(() => document.querySelector('#yazac'), 8000);
+    await bekle(900);
+    /* Yazım kipi sorusu açıldıysa "satır satır"ı seç */
+    const kipSorusu = [...document.querySelectorAll('#perde .yol')]
+      .find(y => /Satır satır/.test(y.textContent));
+    if (kipSorusu) { kipSorusu.click(); await bekle(600); }
+
+    dogru(!!document.querySelector('.sayfa--yazilir .sayfa__kutular'),
+      'Yazma sayfasında kutu katmanı var');
+    dogru(!!document.querySelector('.sayfa--yazilir .ksticker'),
+      'Kayıtlı sticker yazma ekranında göründü');
+    dogru(!!document.querySelector('.sayfa--yazilir .kmetin'),
+      'Kayıtlı metin kutusu yazma ekranında göründü');
+
+    const cubuk = document.querySelector('#yazmaBicim');
+    const cubukEtiket = cubuk ? cubuk.textContent : '';
+    dogru(/Sticker/.test(cubukEtiket), 'Biçim çubuğunda Sticker düğmesi var');
+    dogru(/Metin kutusu/.test(cubukEtiket), 'Biçim çubuğunda Metin kutusu düğmesi var');
+    dogru(/Sayfa/.test(cubukEtiket), 'Sayfa rengi denetimi var');
+    dogru(KT.bicim.FONTLAR.length >= 16, 'On yeni yazı tipi eklendi',
+      String(KT.bicim.FONTLAR.length));
+
+    /* Sticker penceresi açılıyor mu? */
+    [...cubuk.querySelectorAll('.dugme')].find(b => /^Sticker$/.test(b.textContent.trim())).click();
+    await kosulBekle(() => document.querySelector('#perde .sticker-girdi'), 5000);
+    dogru(!!document.querySelector('#perde .sticker-oniz .ksticker'),
+      'Sticker penceresinde canlı önizleme var');
+    const girdi = document.querySelector('#perde .sticker-girdi');
+    dogru(parseInt(girdi.getAttribute('maxlength'), 10) === 50,
+      'Satır stickerda girdi 50 karakterle sınırlı', girdi.getAttribute('maxlength'));
+    KT.kipKapat();
+    await bekle(300);
+
+    /* Metin kutusu penceresi */
+    [...cubuk.querySelectorAll('.dugme')].find(b => /Metin kutusu/.test(b.textContent)).click();
+    await kosulBekle(() => /Sayfaya metin kutusu koy/.test(document.querySelector('#perde').textContent), 5000);
+    dogru(/yalnız kendisine aittir/.test(document.querySelector('#perde').textContent),
+      'Kutunun kendi yazı tipi/rengi olduğu anlatılıyor');
+    dogru(!!document.querySelector('#perde select'), 'Kutuya özel yazı tipi seçici var');
+    dogru(document.querySelectorAll('#perde .bicim-renkler button').length > 3,
+      'Kutuya özel renk seçenekleri var');
+    const kaydiraclar2 = document.querySelectorAll('#perde .olcu-satir input[type="range"]');
+    dogru(kaydiraclar2.length === 2, 'Punto ve genişlik kaydıraçları var',
+      String(kaydiraclar2.length));
+    dogru(parseFloat(kaydiraclar2[1].min) === KT.sticker.EN_KUCUK,
+      'Genişlik en küçük sınıra kadar inebiliyor', kaydiraclar2[1].min);
+    KT.kipKapat();
+    await bekle(300);
+
+
+    /* ---------- 16) Bu turdaki düzeltmeler ---------- */
+    yazSatir('bilgi', '--- Test 16: düzeltmeler ---');
+
+    /* Sayfa düzeni sonradan değiştirilebiliyor */
+    dogru(/Sayfa düzeni/.test(cubukEtiket), 'Sayfa düzenini değiştirme düğmesi var');
+
+    /* Font grubu ve sınırı */
+    dogru(KT.bicim.OZEL_EN_COK === 15, 'Aynı anda 15 font sınırı', String(KT.bicim.OZEL_EN_COK));
+    dogru(typeof KT.bicim.fontSil === 'function', 'Font silme işlevi var');
+    const fontSecici = document.querySelector('#yazmaBicim select.bicim-sec');
+    dogru(!!fontSecici.querySelector('optgroup'), 'Yazı tipleri gruplanmış');
+    dogru([...fontSecici.querySelectorAll('optgroup')].some(g => /Benim yazı tiplerim|Yazı tipleri/.test(g.label)),
+      'Grup adları doğru',
+      [...fontSecici.querySelectorAll('optgroup')].map(g => g.label).join(' · '));
+
+    /* Seçime özel yazı tipi: aralık modeli fontu taşıyor */
+    let ar = KT.bicim.aralikEkle([], 0, 5, { font: 3 });
+    dogru(ar.length === 1 && ar[0].font === 3,
+      'Yalnız font verilen aralık korunuyor', JSON.stringify(ar));
+    ar = KT.bicim.aralikEkle(ar, 0, 5, '#B4302A');
+    dogru(ar[0].font === 3 && /b4302a/i.test(ar[0].renk),
+      'Aynı aralığa renk eklenince font korunuyor', JSON.stringify(ar));
+    const parcalar = KT.bicim.parcala('merhaba dünya', ar);
+    dogru(parcalar[0].font === 3, 'Parçalar fontu taşıyor', JSON.stringify(parcalar[0]));
+    const dokKutu = document.createElement('div');
+    KT.bicim.parcalariDok(dokKutu, 'merhaba dünya', ar);
+    dogru(/font-family/.test(dokKutu.innerHTML), 'Font satır içi stile yazılıyor');
+
+    /* Sticker daha küçük olabiliyor */
+    dogru(KT.sticker.EN_KUCUK <= 10, 'Sticker %10\u0027a kadar küçülebiliyor',
+      '%' + KT.sticker.EN_KUCUK);
+    dogru(KT.sticker.BOYLAR.kare.en <= 30 && KT.sticker.BOYLAR.satir.en <= 40,
+      'Varsayılan sticker boyları küçültüldü',
+      KT.sticker.BOYLAR.satir.en + ' / ' + KT.sticker.BOYLAR.kare.en);
+
+    /* Kutunun kendi biçimi diğerini etkilemiyor */
+    const kA = Object.assign(KT.sticker.yeniKutu('A'), { bicim: { font: 2, punto: 1, renk: '#B4302A', hiza: 'left' } });
+    const kB = Object.assign(KT.sticker.yeniKutu('B'), { bicim: { font: 5, punto: 1, renk: '#2E8B45', hiza: 'left' } });
+    const ikiKatman = KT.sticker.katman([kA, kB], false, null);
+    const yazilar = ikiKatman.querySelectorAll('.kmetin__yazi');
+    dogru(yazilar[0].style.fontFamily !== yazilar[1].style.fontFamily,
+      'İki kutu farklı yazı tipiyle çiziliyor');
+    dogru(yazilar[0].style.color !== yazilar[1].style.color,
+      'İki kutu farklı renkle çiziliyor');
+
+    /* ---------- 15) Okuma ekranı ---------- */
+    yazSatir('bilgi', '--- Test 15: okurken sticker ---');
+    KT.git('okuma', 'kutu-kitap');
+    await kosulBekle(() => document.querySelector('#acikKitap .sayfa__metin'), 9000);
+    await bekle(700);
+    dogru(!!document.getElementById('btnSticker'), 'Okuma çubuğunda sticker düğmesi var');
+    const okumaSticker = document.querySelectorAll('#acikKitap .ksticker').length;
+    dogru(okumaSticker > 0, 'Kayıtlı sticker okuma ekranında göründü', String(okumaSticker));
+    dogru(!document.querySelector('#acikKitap .sayfa__kutular.duzenlenir'),
+      'Okuma ekranında katman düzenlenebilir değil');
   } catch (h) {
     kalan++;
     yazSatir('hata', 'ÇÖKME: ' + (h && h.stack || h));

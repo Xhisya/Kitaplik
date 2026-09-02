@@ -32,7 +32,10 @@ window.KT = window.KT || {};
     isik: 'yok',
     hareket: true,    /* animasyonlar açık */
     bicimAcik: true,  /* yazma ekranındaki biçim paneli açık mı */
-    sira: 'elle'      /* raf sıralaması: elle | ad | renk | boyut */
+    sira: 'elle',     /* raf sıralaması: elle | ad | renk | boyut */
+    rafKipi: 'raf',   /* raf (ahşap raflar) | vitrin (ön yüz dönük ızgara) */
+    vitrinZemin: '',  /* boş = temanın zemini; yoksa serbest renk */
+    yazac: {}         /* yazma ekranı: kitap başına kip/renk gibi tercihler */
   };
 
   /* ---------- kalıcılık ---------- */
@@ -111,6 +114,12 @@ window.KT = window.KT || {};
   }
 
   /* ---------- ayarlar penceresi ---------- */
+  /** Vitrin zemini için temanın kendi zemin rengi. */
+  function zeminVarsayilani() {
+    var t = TEMALAR.filter(function (x) { return x.kod === ayar.tema; })[0];
+    return (t && t.zemin) || '#282B4A';
+  }
+
   function pencere() {
     var govde = el('div');
 
@@ -166,6 +175,61 @@ window.KT = window.KT || {};
     );
     govde.appendChild(vurguSatiri);
 
+    /* --- raf görünümü --- */
+    var kipSecim = el('div', { sinif: 'secim', stil: 'max-width:330px' });
+    [{ kod: 'raf', ad: 'Ahşap raf' }, { kod: 'vitrin', ad: 'Vitrin' }].forEach(function (k) {
+      kipSecim.appendChild(el('button', {
+        type: 'button', sinif: 'secim__ogesi', metin: k.ad,
+        'aria-pressed': String(ayar.rafKipi === k.kod),
+        onclick: function () {
+          ayarla('rafKipi', k.kod);
+          KT.$$('.secim__ogesi', kipSecim).forEach(function (b) {
+            b.setAttribute('aria-pressed', String(b.textContent === k.ad));
+          });
+          zeminSatiri.style.display = ayar.rafKipi === 'vitrin' ? '' : 'none';
+          if (KT.raf && KT.raf.yenile) KT.raf.yenile();
+        }
+      }));
+    });
+    govde.appendChild(el('div', { sinif: 'ayar-satiri' },
+      el('div', null,
+        el('div', { sinif: 'ayar-satiri__ad', metin: 'Raf görünümü' }),
+        el('div', { sinif: 'ayar-satiri__alt', metin:
+          'Ahşap rafta kitaplar sırtları dönük dizilir. Vitrinde ön kapaklar öne bakar; ' +
+          'kitabı çevirebilir, bıraktığında kendi kendine ön yüzüne döner.' })
+      ),
+      kipSecim
+    ));
+
+    /* --- vitrin zemini (yalnız vitrin kipinde) --- */
+    var zeminGirdi = el('input', {
+      type: 'color', value: ayar.vitrinZemin || zeminVarsayilani(),
+      'aria-label': 'Vitrin arka plan rengi'
+    });
+    zeminGirdi.addEventListener('input', function () {
+      ayarla('vitrinZemin', zeminGirdi.value);
+      if (KT.raf && KT.raf.yenile) KT.raf.yenile();
+    });
+    var zeminSatiri = el('div', { sinif: 'ayar-satiri' },
+      el('div', null,
+        el('div', { sinif: 'ayar-satiri__ad', metin: 'Vitrin arka planı' }),
+        el('div', { sinif: 'ayar-satiri__alt', metin: 'Kitapların arkasındaki duvarın rengi.' })
+      ),
+      el('div', { sinif: 'vurgu-secim' },
+        zeminGirdi,
+        el('button', {
+          sinif: 'dugme dugme--kucuk dugme--hayalet', metin: 'Temanınki',
+          onclick: function () {
+            ayarla('vitrinZemin', '');
+            zeminGirdi.value = zeminVarsayilani();
+            if (KT.raf && KT.raf.yenile) KT.raf.yenile();
+          }
+        })
+      )
+    );
+    zeminSatiri.style.display = ayar.rafKipi === 'vitrin' ? '' : 'none';
+    govde.appendChild(zeminSatiri);
+
     /* --- okuma ışığı --- */
     var isikSecim = el('div', { sinif: 'secim', stil: 'max-width:330px' });
     ISIKLAR.forEach(function (i) {
@@ -207,6 +271,21 @@ window.KT = window.KT || {};
       anahtar
     ));
 
+    /* --- iletişim --- */
+    govde.appendChild(el('div', { sinif: 'ayar-satiri' },
+      el('div', null,
+        el('div', { sinif: 'ayar-satiri__ad', metin: 'İletişim' }),
+        el('div', { sinif: 'ayar-satiri__alt', metin:
+          'Bu site şu anda erken erişim durumundadır ve güncel olarak geliştirilmektedir. ' +
+          'Bir hata veya tavsiye için kitaplikiletisim@hotmail.com adresinden bize ulaşabilirsiniz.' })
+      ),
+      el('a', {
+        sinif: 'dugme dugme--kucuk dugme--hayalet',
+        href: 'mailto:kitaplikiletisim@hotmail.com',
+        metin: 'E-posta gönder'
+      })
+    ));
+
     /* --- depo --- */
     var depoSatiri = el('div', { sinif: 'ayar-satiri' },
       el('div', null,
@@ -217,6 +296,7 @@ window.KT = window.KT || {};
         sinif: 'dugme dugme--kucuk dugme--hayalet', metin: 'Varsayılana dön',
         onclick: function () {
           ayar.tema = 'gece'; ayar.vurgu = ''; ayar.isik = 'yok'; ayar.hareket = true;
+          ayar.rafKipi = 'raf'; ayar.vitrinZemin = '';
           uygula(); yaz();
           KT.kipKapat();
           setTimeout(pencere, 260);

@@ -251,6 +251,12 @@ window.KT = window.KT || {};
       /* sayfaya konmuş görseller */
       var yerlesim = (d.sayfaGorselleri && d.sayfaGorselleri[no - 1]) || [];
       if (yerlesim.length) ic.appendChild(KT.sayfaGorsel.katman(yerlesim, d.gorselHarita, false));
+      /* sayfaya konmuş stickerlar ve metin kutuları (yalnız gösterim) */
+      var yerlesikKutular = ((d.kutular && d.kutular[no - 1]) || [])
+        .concat((d.stickerlar && d.stickerlar[no - 1]) || []);
+      if (yerlesikKutular.length) {
+        ic.appendChild(KT.sticker.katman(yerlesikKutular, false, sayfaBicimi(no)));
+      }
       return Promise.resolve();
     }
 
@@ -502,6 +508,18 @@ window.KT = window.KT || {};
       d.yayilim = Math.max(0, Math.floor((Math.max(1, k.okunanSayfa || 1) - 1) / 2));
 
       $('#okumaAd').textContent = k.ad + (k.yazar ? ' · ' + k.yazar : '');
+      /* Kitabın kendi sayfa rengi varsa okuma ekranına da uygulanır. */
+      var okumaKok = KT.$('.okuma');
+      if (okumaKok) {
+        if (k.sayfaRengi) {
+          okumaKok.style.setProperty('--kagit-renk', k.sayfaRengi);
+          okumaKok.style.setProperty('--kagit-metin',
+            KT.aciklik(k.sayfaRengi) > 0.5 ? '#2A2D4B' : '#EFEDE3');
+          okumaKok.classList.add('kagit-ozel');
+        } else {
+          okumaKok.classList.remove('kagit-ozel');
+        }
+      }
       var ak = $('#acikKitap');
       ak.style.setProperty('--renk', KT.kitap3d.renkSec(k));
       ak.style.setProperty('--renk-koyu', KT.kitap3d.koyulastir(KT.kitap3d.renkSec(k), 0.45));
@@ -512,13 +530,23 @@ window.KT = window.KT || {};
       d.bicimler = [];
       d.renkler = [];
       d.sayfaGorselleri = [];
+      d.stickerlar = [];
+      d.kutular = [];
       d.gorselHarita = {};
+      /* Sticker'lar her kitap türünde okunabilir: taranmış PDF'lerde de
+         sayfaya not yapıştırılabilsin diye metin kaydı ayrıca alınıyor. */
+      var stickerSozu = KT.depo.icerik(k.id).then(function (ic) {
+        d.stickerlar = ic.stickerlar || [];
+        d.kutular = ic.kutular || [];
+      }).catch(function () {});
       if (d.metinMi) {
         return KT.depo.icerik(k.id).then(function (ic) {
           d.metin = ic.sayfalar || [];
           d.bicimler = ic.bicimler || [];
           d.sayfaGorselleri = ic.gorseller || [];
           d.renkler = ic.renkler || [];
+          d.stickerlar = ic.stickerlar || [];
+          d.kutular = ic.kutular || [];
           d.toplam = Math.max(1, d.metin.length);
           d.yogunSayfa = olcumSayfasi();     /* punto ölçümü buna göre yapılır */
           /* yazılan kitaplarda sayfaya konmuş görseller de gösterilir */
@@ -527,14 +555,15 @@ window.KT = window.KT || {};
           }
         });
       }
-      return KT.pdf.belge(k.id).then(function (belge) {
+      /* PDF yolunda da sticker kaydı bekleniyor. */
+      return Promise.all([stickerSozu, KT.pdf.belge(k.id).then(function (belge) {
         d.belge = belge;
         d.toplam = belge.numPages;
         return belge.getPage(1).then(function (sf) {
           var g = sf.getViewport({ scale: 1 });
           d.oran = g.width / g.height;
         });
-      });
+      })]);
     }).then(function () {
       d.yakinlik = 1; d.kx = 0; d.ky = 0; d.sonKaydirma = 0;
       olcuAyarla();
@@ -787,6 +816,77 @@ window.KT = window.KT || {};
     return !!(s && !s.isCollapsed && s.toString().trim());
   }
 
+  /* ---------- okurken sticker yapıştırma ----------
+     Okuma ekranı yalnız sticker ekler/düzenler; metin kutuları yazma
+     ekranının işi. Kayıt, kitabın metin kaydındaki stickerlar dizisine
+     yazılır — yazma ekranı da aynı diziyi kullanıyor. */
+  function okunanSayfaNo() {
+    /* Yayılımda sağ sayfa "okunan" sayfadır; tek sayfa kipinde zaten o. */
+    return Math.min(d.toplam, 2 * d.yayilim + 1);
+  }
+
+  function stickerListesi(no) {
+    if (!d.stickerlar[no - 1]) d.stickerlar[no - 1] = [];
+    return d.stickerlar[no - 1];
+  }
+
+  function stickerlariKaydet() {
+    if (!d.kitap) return Promise.resolve();
+    /* Sayfa metnine dokunmadan yalnız sticker dizisini güncelliyoruz. */
+    return KT.depo.icerik(d.kitap.id).then(function (ic) {
+      return KT.depo.metinYaz(d.kitap.id, ic.sayfalar || d.metin || [], {
+        bicimler: ic.bicimler, gorseller: ic.gorseller, renkler: ic.renkler,
+        kutular: ic.kutular, stickerlar: d.stickerlar
+      });
+    });
+  }
+
+  function stickerEkle() {
+    if (!d.kitap) return;
+    KT.sticker.pencere(null).then(function (s) {
+      if (!s) return;
+      var no = okunanSayfaNo();
+      stickerListesi(no).push(s);
+      yayilimCiz(true);
+      return stickerlariKaydet().then(function () {
+        KT.bildir(KT.sayi(no) + '. sayfaya sticker yapıştırıldı.');
+      });
+    }).catch(function (h) {
+      console.error(h);
+      KT.bildir('Sticker eklenemedi.', 'hata');
+    });
+  }
+
+  /** Okurken bir stickera çift tıklayınca düzenlenir. */
+  function stickerDuzenleKur() {
+    var kitap = $('#acikKitap');
+    if (!kitap) return;
+    kitap.addEventListener('dblclick', function (e) {
+      var oge = e.target.closest ? e.target.closest('.ksticker') : null;
+      if (!oge) return;
+      e.preventDefault();
+      var id = oge.dataset.id;
+      var no = null, kayit = null;
+      d.stickerlar.forEach(function (liste, i) {
+        (liste || []).forEach(function (s) { if (s.id === id) { kayit = s; no = i; } });
+      });
+      if (!kayit) return;
+
+      KT.sticker.pencere(kayit).then(function (s) {
+        if (!s) return;
+        var liste = d.stickerlar[no];
+        var yer = liste.indexOf(kayit);
+        if (yer < 0) return;
+        if (s.sil) liste.splice(yer, 1);
+        else liste[yer] = s;
+        yayilimCiz(true);
+        return stickerlariKaydet().then(function () {
+          KT.bildir(s.sil ? 'Sticker kaldırıldı.' : 'Sticker güncellendi.');
+        });
+      });
+    });
+  }
+
   /* ---------- bağlantılar ---------- */
   function baglantilar() {
     $('#okIleri').addEventListener('click', function () { cevir(1); });
@@ -799,6 +899,9 @@ window.KT = window.KT || {};
     });
     kaydirmaKur();
     secimKur();
+    stickerDuzenleKur();
+    var stD = $('#btnSticker');
+    if (stD) stD.addEventListener('click', stickerEkle);
     tikSeciminiKapat();
 
     $('#okumaKaydirac').addEventListener('input', function (e) {

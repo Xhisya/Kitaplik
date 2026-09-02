@@ -343,6 +343,79 @@ window.KT = window.KT || {};
     });
   }
 
+  /* ============================================================
+     Vitrin görünümü
+     ------------------------------------------------------------
+     Kitaplar sırtları değil ÖN KAPAKLARI dönük, tek tek, ızgarada
+     dizilir. Her kitap 360° çevrilebilir; bırakıldıktan 5 saniye
+     sonra kendiliğinden ön yüzüne döner (js/book3d.js → geriDonus).
+     Arka planın rengi Ayarlar'dan seçilir.
+     ============================================================ */
+  var VITRIN_GERI_DONUS = 5000;      /* ms — kullanıcı isteği */
+  var vitrinDenetimler = [];
+
+  function vitrinKipi() {
+    return KT.ayar.deger().rafKipi === 'vitrin';
+  }
+
+  function vitrinTemizle() {
+    vitrinDenetimler.forEach(function (d) { if (d && d.birak) d.birak(); });
+    vitrinDenetimler = [];
+  }
+
+  function vitrinCiz(kap, liste) {
+    vitrinTemizle();
+    var zemin = KT.ayar.deger().vitrinZemin;
+    kap.classList.add('vitrin');
+    if (zemin) kap.style.setProperty('--vitrin-zemin', zemin);
+    else kap.style.removeProperty('--vitrin-zemin');
+
+    var izgara = el('div', { sinif: 'vitrin__izgara' });
+
+    liste.forEach(function (kitap, i) {
+      var yuzler = durum.kapaklar[kitap.id] || {};
+      var hucre = el('div', {
+        sinif: 'vitrin__hucre',
+        stil: 'animation-delay:' + Math.min(560, i * 40) + 'ms'
+      });
+
+      var fig = KT.kitap3d.yap(kitap, {
+        boy: 250,
+        kapakUrl: yuzler.on,
+        arkaKapakUrl: yuzler.arka,
+        sirtUrl: yuzler.sirt,
+        yaprakli: false
+      });
+      hucre.appendChild(fig);
+
+      /* Ön yüz tam karşıda dursun: hafif bir eğim derinliği gösterir
+         ama kapak okunur kalır. */
+      var denetim = KT.kitap3d.dondur(fig, hucre, {
+        /* Tam karşıdan: kitap ön yüzünü dosdoğru gösterir. */
+        baslangicY: 0, baslangicX: 0,
+        geriDonus: VITRIN_GERI_DONUS,
+        tiklayinca: function () { KT.git('detay', kitap.id); }
+      });
+      vitrinDenetimler.push(denetim);
+
+      hucre.appendChild(el('div', { sinif: 'vitrin__kunye' },
+        el('span', { sinif: 'vitrin__yazar', metin: kitap.yazar || 'Bilinmeyen Yazar' }),
+        el('span', { sinif: 'vitrin__ad', metin: kitap.ad || 'Adsız Kitap' })
+      ));
+      if (kitap.okunanSayfa > 1) hucre.appendChild(el('span', { sinif: 'raf-kitap__im' }));
+
+      izgara.appendChild(hucre);
+    });
+
+    izgara.appendChild(el('button', {
+      sinif: 'vitrin__ekle',
+      html: KT.simge('arti') + '<span>Yeni kitap</span>',
+      onclick: function () { KT.ekle.baslat(); }
+    }));
+
+    kap.appendChild(izgara);
+  }
+
   /* ---------- raf çizimi ---------- */
   function kitapOgesi(kitap, sira) {
     var karma = KT.karma(kitap.id);
@@ -391,12 +464,16 @@ window.KT = window.KT || {};
     if (!kap) return;
     var liste = suzulmus();
     kap.classList.toggle('sessiz', !!sessiz);
+    vitrinTemizle();
     kap.innerHTML = '';
+    kap.classList.remove('vitrin');
 
     if (!liste.length) {
       kap.appendChild(bosDurum());
       return;
     }
+
+    if (vitrinKipi()) { vitrinCiz(kap, liste); return; }
 
     /* rafları ölçüye göre böl — kitap sırtı dönük durduğu için
        yatayda kapladığı yer cilt kalınlığı kadardır */
@@ -599,17 +676,11 @@ window.KT = window.KT || {};
 
     /* ikincil işlemler */
     var ikincil = el('div', { sinif: 'detay__ikincil' });
+    /* Üç ayrı kapak düğmesi yerine tek giriş: alt seçenekler kendi
+       penceresinde kategorize ediliyor (bkz. kapakMenusu). */
     ikincil.appendChild(el('button', {
-      sinif: 'dugme dugme--kucuk', html: KT.simge('resim') + ' Kapağı değiştir',
-      onclick: function () { kapakDegistir(kitap); }
-    }));
-    ikincil.appendChild(el('button', {
-      sinif: 'dugme dugme--kucuk', html: KT.simge('resim') + ' Arka kapak',
-      onclick: function () { yuzDegistir(kitap, 'arkaKapak'); }
-    }));
-    ikincil.appendChild(el('button', {
-      sinif: 'dugme dugme--kucuk', html: KT.simge('resim') + ' Kitap sırtı',
-      onclick: function () { yuzDegistir(kitap, 'sirt'); }
+      sinif: 'dugme dugme--kucuk', html: KT.simge('resim') + ' Kapak resmi',
+      onclick: function () { kapakMenusu(kitap); }
     }));
     ikincil.appendChild(el('button', {
       sinif: 'dugme dugme--kucuk', metin: 'Boyut',
@@ -705,6 +776,181 @@ window.KT = window.KT || {};
   }
 
   /* ---------- detay işlemleri ---------- */
+  /* ============================================================
+     Kapak resmi menüsü
+     ------------------------------------------------------------
+     Tek düğmeden açılan iki katmanlı menü; kullanıcı karmaşık bir
+     panelin ortasında kalmıyor:
+
+       Kapak resmi
+         ├─ Ön kapak      → yükle / mevcudu sil
+         ├─ Arka kapak    → yükle / mevcudu sil
+         ├─ Kitap sırtı   → yükle / mevcudu sil
+         └─ Yüklenen tüm kapakları kaldır
+
+     "Sil" seçeneği yalnız o yüz için gerçekten yüklenmiş bir görsel
+     varsa etkin olur.
+     ============================================================ */
+  var KAPAK_YUZLERI = [
+    { alan: 'kapak',     ad: 'Ön kapak',    enBuyuk: 900 },
+    { alan: 'arkaKapak', ad: 'Arka kapak',  enBuyuk: 900 },
+    { alan: 'sirt',      ad: 'Kitap sırtı', enBuyuk: 600 }
+  ];
+
+  function kapakMenusu(kitap) {
+    KT.depo.dosya(kitap.id).then(function (dosyalar) {
+      var d = dosyalar || {};
+      var govde = el('div');
+
+      KAPAK_YUZLERI.forEach(function (y) {
+        var varMi = !!d[y.alan];
+        govde.appendChild(el('div', { sinif: 'ayar-satiri' },
+          el('div', null,
+            el('div', { sinif: 'ayar-satiri__ad', metin: y.ad }),
+            el('div', { sinif: 'ayar-satiri__alt',
+              metin: varMi ? 'Yüklü bir görsel var.' : 'Henüz görsel yüklenmedi.' })
+          ),
+          el('button', {
+            sinif: 'dugme dugme--kucuk',
+            metin: y.ad + ' yükle',
+            onclick: function () { KT.kipKapat(); setTimeout(function () { yuzMenusu(kitap, y, varMi); }, 220); }
+          })
+        ));
+      });
+
+      var hepsiVar = KAPAK_YUZLERI.some(function (y) { return !!d[y.alan]; });
+      var kaldirD = el('button', {
+        sinif: 'dugme dugme--kucuk dugme--tehlike',
+        metin: 'Yüklenen tüm kapakları kaldır',
+        onclick: function () {
+          KT.onay('Bütün kapak görselleri kaldırılsın mı?',
+            'Ön kapak, arka kapak ve kitap sırtı için yüklediğin görseller silinir. ' +
+            'Kitabın kendisine, sayfalarına ve okuma ilerlemene dokunulmaz.',
+            'Hepsini kaldır', true).then(function (evet) {
+              if (!evet) return;
+              var bos = {};
+              KAPAK_YUZLERI.forEach(function (y) { bos[y.alan] = null; });
+              KT.depo.dosyaYaz(kitap.id, bos).then(function () {
+                kapakUnut(kitap.id);
+                KT.kipKapat();
+                KT.bildir('Kapak görselleri kaldırıldı.');
+                return yenile();
+              }).then(function () { detayGoster(kitap.id); });
+            });
+        }
+      });
+      if (!hepsiVar) kaldirD.setAttribute('disabled', 'disabled');
+
+      govde.appendChild(el('div', { sinif: 'ayar-satiri' },
+        el('div', null,
+          el('div', { sinif: 'ayar-satiri__ad', metin: 'Tümünü kaldır' }),
+          el('div', { sinif: 'ayar-satiri__alt',
+            metin: hepsiVar ? 'Üç yüz için yüklenmiş bütün görseller silinir.'
+                            : 'Kaldırılacak yüklenmiş görsel yok.' })
+        ),
+        kaldirD
+      ));
+
+      KT.kipAc({
+        ustlik: 'Kapak resmi', baslik: kitap.ad || 'Kitap',
+        dar: true,
+        altlik: 'Hangi yüzü değiştireceğini seç. Yüklediğin görseli uygulamadan önce kırpabilirsin.',
+        govde: govde
+      });
+    });
+  }
+
+  /** İkinci katman: bir yüz için yükle / sil. */
+  function yuzMenusu(kitap, yuz, varMi) {
+    var govde = el('div');
+
+    govde.appendChild(el('div', { sinif: 'ayar-satiri' },
+      el('div', null,
+        el('div', { sinif: 'ayar-satiri__ad', metin: 'Kapak resmini yükle' }),
+        el('div', { sinif: 'ayar-satiri__alt',
+          metin: 'Bilgisayarından bir görsel seç; uygulamadan önce kırpma ekranı açılır.' })
+      ),
+      el('button', {
+        sinif: 'dugme dugme--kucuk dugme--birincil', metin: 'Görsel seç',
+        onclick: function () { KT.kipKapat(); setTimeout(function () { yuzYukle(kitap, yuz); }, 220); }
+      })
+    ));
+
+    var silD = el('button', {
+      sinif: 'dugme dugme--kucuk dugme--tehlike', metin: 'Mevcut kapağı sil',
+      onclick: function () {
+        var bos = {};
+        bos[yuz.alan] = null;
+        KT.depo.dosyaYaz(kitap.id, bos).then(function () {
+          kapakUnut(kitap.id);
+          KT.kipKapat();
+          KT.bildir(yuz.ad + ' kaldırıldı.');
+          return yenile();
+        }).then(function () { detayGoster(kitap.id); });
+      }
+    });
+    if (!varMi) silD.setAttribute('disabled', 'disabled');
+
+    govde.appendChild(el('div', { sinif: 'ayar-satiri' },
+      el('div', null,
+        el('div', { sinif: 'ayar-satiri__ad', metin: 'Mevcut kapağı sil' }),
+        el('div', { sinif: 'ayar-satiri__alt',
+          metin: varMi ? 'Yüklediğin görsel kaldırılır, mevcut cilt tasarımı geri gelir.'
+                       : 'Bu yüz için yüklenmiş bir görsel yok.' })
+      ),
+      silD
+    ));
+
+    govde.appendChild(el('div', { sinif: 'detay__dugmeler', stil: 'margin-top:18px' },
+      el('button', {
+        sinif: 'dugme dugme--hayalet', metin: '← Kapak menüsüne dön',
+        onclick: function () { KT.kipKapat(); setTimeout(function () { kapakMenusu(kitap); }, 220); }
+      })
+    ));
+
+    KT.kipAc({
+      ustlik: 'Kapak resmi', baslik: yuz.ad, dar: true, govde: govde
+    });
+  }
+
+  /** Dosya seç → kırp → uygula. */
+  function yuzYukle(kitap, yuz) {
+    KT.dosyaSec('image/*').then(function (dosya) {
+      if (!dosya) return;
+      return KT.gorsel.kirp(dosya, { baslik: yuz.ad + ' — kırp' }).then(function (kirpilmis) {
+        if (!kirpilmis) return;          /* vazgeçildi */
+        var analiz = null;
+        return KT.resimKucult(kirpilmis, yuz.enBuyuk, 0.9)
+          .then(function (b) {
+          /* Cilt rengi yalnız ÖN kapaktan çıkarılır. */
+          var soz = yuz.alan === 'kapak'
+            ? KT.gorselAnalizi(b).then(function (a) { analiz = a; })
+            : Promise.resolve();
+          return soz.then(function () {
+            var alanlar = {};
+            alanlar[yuz.alan] = b;
+            return KT.depo.dosyaYaz(kitap.id, alanlar);
+          });
+        }).then(function () {
+          kapakUnut(kitap.id);
+          /* Kitabın en/boy oranına DOKUNULMAZ: oran değişince kapak eni,
+             onunla birlikte cilt kalınlığı da değişiyordu (kitap inceliyordu).
+             Kırpılan görsel, yüzü kırpmayan object-fit ile aynen gösteriliyor
+             (css/book3d.css → .kk--on img.kapak-resmi). */
+          var yama = {};
+          if (analiz) { yama.kapakTipi = 'resim'; yama.renk = analiz.renk; }
+          if (Object.keys(yama).length) return KT.depo.yamala(kitap.id, yama);
+        }).then(function () {
+          KT.bildir(yuz.ad + ' güncellendi.');
+          return yenile();
+        }).then(function () { detayGoster(kitap.id); });
+      });
+    }).catch(function (h) {
+      console.error(h);
+      KT.bildir(h.message || 'Görsel yüklenemedi.', 'hata');
+    });
+  }
+
   function kapakDegistir(kitap) {
     KT.dosyaSec('image/*').then(function (d) {
       if (!d) return;
