@@ -231,9 +231,9 @@
 .bicim-cubugu {
   display: flex;
   align-items: center;
-  gap: clamp(10px, 1.6vw, 22px);
+  gap: 10px;
   flex-wrap: nowrap;
-  padding: 8px 16px;
+  padding: 7px 14px;
   border-radius: 99px;
   border: 1px solid var(--cizgi);
   background: rgba(var(--derin-rgb), .42);
@@ -242,20 +242,20 @@
   scrollbar-width: none;
 }
 .bicim-cubugu::-webkit-scrollbar { height: 0; }
-.bicim-oge { flex: 0 0 auto; }
-@media (max-width: 1180px) {
-  .bicim-oge__ad { display: none; }
-}
-.bicim-oge {
+/* Çubuk kümelere ayrıldı: her küme kendi içinde sıkı, kümeler arasında
+   ince bir ayraç var. Etiket yazıları kaldırıldı — yerini başlıklar
+   (title) ve ikonlar aldı, çubuk böylece yarı yarıya kısaldı. */
+.bicim-kume {
+  flex: 0 0 auto;
   display: flex;
   align-items: center;
-  gap: 9px;
+  gap: 6px;
 }
-.bicim-oge__ad {
-  font-size: 11px;
-  letter-spacing: .16em;
-  text-transform: uppercase;
-  color: var(--metin-silik);
+.bicim-ayrac {
+  flex: 0 0 auto;
+  width: 1px;
+  height: 22px;
+  background: var(--cizgi);
 }
 .bicim-sec {
   padding: 6px 10px;
@@ -308,8 +308,7 @@
 .bicim-ozelrenk::-webkit-color-swatch-wrapper { padding: 2px; }
 .bicim-ozelrenk::-webkit-color-swatch { border: none; border-radius: 50%; }
 
-.bicim-hiza { display: flex; gap: 4px; }
-.bicim-oge--sag { gap: 8px; }
+.bicim-hiza { display: flex; gap: 3px; }
 
 /* biçim puntosu: taban ölçüye çarpan olarak biner */
 .sayfa__yazac,
@@ -517,7 +516,10 @@
   z-index: 3;
   pointer-events: none;
 }
-.sayfa__kutular.duzenlenir { pointer-events: auto; }
+/* Katmanın KENDİSİ tıklama almaz; yalnız içindeki kutular alır
+   (.ksticker / .kmetin → pointer-events: auto). Eskiden katmana
+   auto verilince yazacın üstünü kaplayıp sayfaya tıklamayı yutuyordu:
+   metin yazma imleci hiç açılmıyordu. */
 /* Seçim varken katman metnin üstüne çıkar ki sürükleme isabet alsın */
 .sayfa__kutular.secimVar { z-index: 6; }
 
@@ -590,3 +592,138 @@
   box-shadow: 0 4px 12px rgba(0, 0, 0, .3);
 }
 .kutu-oniz__kagit .kmetin__yazi { white-space: pre-wrap; }
+
+/* ============================================================
+   Biçim çubuğunun kaydırma okları
+   ------------------------------------------------------------
+   Çubuk dolduğunda iki ucunda birer ok belirir; kaydıracak yer
+   yoksa (kaydirilir sınıfı yoksa) hiç görünmezler.
+   ============================================================ */
+.yazma__bicim { position: relative; }
+
+.bicim-ok {
+  position: absolute;
+  top: 50%;
+  transform: translateY(-50%);
+  z-index: 4;
+  display: none;
+  place-items: center;
+  width: 30px; height: 30px;
+  border-radius: 50%;
+  border: 1px solid var(--cizgi);
+  background: var(--ustbar, #181A2E);
+  color: var(--metin-soluk);
+  cursor: pointer;
+  box-shadow: 0 2px 10px rgba(var(--golge-rgb), .5);
+  transition: color var(--hiz-hizli), background var(--hiz-hizli), opacity var(--hiz-hizli);
+}
+.yazma__bicim.kaydirilir .bicim-ok { display: grid; }
+.bicim-ok:hover { color: var(--metin); background: rgba(var(--krem-rgb), .14); }
+.bicim-ok:disabled { opacity: .28; cursor: default; }
+.bicim-ok svg { width: 15px; height: 15px; }
+.bicim-ok--sol { left: 2px; }
+.bicim-ok--sag { right: 2px; }
+
+/* Oklar çubuğun üstüne binmesin: uçlarda biraz yer bırakılır */
+.yazma__bicim.kaydirilir .bicim-cubugu { padding-left: 30px; padding-right: 30px; }
+
+/* ---------- kalın / italik ---------- */
+.bicim-stil {
+  width: 30px; height: 30px;
+  border-radius: 50%;
+  border: 1px solid var(--cizgi);
+  background: rgba(var(--krem-rgb), .05);
+  color: var(--metin-soluk);
+  font-family: 'Fraunces', serif;
+  font-size: 15px;
+  font-weight: 700;
+  line-height: 1;
+  cursor: pointer;
+  transition: color var(--hiz-hizli), background var(--hiz-hizli), border-color var(--hiz-hizli);
+}
+.bicim-stil--italik { font-style: italic; font-weight: 500; }
+.bicim-stil:hover { color: var(--metin); background: rgba(var(--krem-rgb), .12); }
+.bicim-stil[aria-pressed="true"] {
+  background: rgba(var(--pirinc-rgb), .2);
+  border-color: var(--pirinc);
+  color: var(--krem);
+}
+
+/* ---------- açılır menüler (renk, kâğıt, ekle) ---------- */
+.bicim-acilir { position: relative; flex: 0 0 auto; }
+.bicim-acilir__dugme {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 6px 12px 6px 10px;
+  border-radius: 99px;
+  border: 1px solid var(--cizgi);
+  background: rgba(var(--krem-rgb), .05);
+  color: var(--metin-soluk);
+  font-size: 13px;
+  white-space: nowrap;
+  cursor: pointer;
+  list-style: none;
+  transition: color var(--hiz-hizli), background var(--hiz-hizli), border-color var(--hiz-hizli);
+}
+.bicim-acilir__dugme::-webkit-details-marker { display: none; }
+.bicim-acilir__dugme:hover { color: var(--metin); background: rgba(var(--krem-rgb), .12); }
+.bicim-acilir[open] > .bicim-acilir__dugme {
+  color: var(--krem);
+  border-color: var(--pirinc);
+  background: rgba(var(--pirinc-rgb), .16);
+}
+/* seçili rengin küçük örneği */
+.bicim-ornek {
+  width: 14px; height: 14px;
+  border-radius: 50%;
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .3);
+  flex: 0 0 auto;
+}
+.bicim-acilir__ok {
+  width: 0; height: 0;
+  border-left: 4px solid transparent;
+  border-right: 4px solid transparent;
+  border-top: 5px solid currentColor;
+  opacity: .7;
+  transition: transform var(--hiz-hizli);
+}
+.bicim-acilir[open] .bicim-acilir__ok { transform: rotate(180deg); }
+
+.bicim-acilir__govde {
+  position: absolute;
+  top: calc(100% + 9px);
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 20;
+  padding: 12px;
+  border-radius: var(--r-m);
+  border: 1px solid var(--cizgi);
+  background: var(--ustbar, var(--lacivert-850));
+  box-shadow: 0 22px 44px -18px rgba(var(--golge-rgb), .9);
+}
+/* Menü kabın dışına taşabilmeli. Ama .yazma__bicim, panel kapanma
+   canlandırması için overflow:hidden + max-height kullanıyor; kalıcı
+   olarak açmak kapanmayı bozardı. Bu yüzden yalnız bir menü AÇIKKEN
+   taşmaya izin veriliyor (sınıfı yazibicim.js ekliyor). */
+.yazma__bicim.menuAcik { overflow: visible; }
+.yazma__bicim.menuAcik .bicim-cubugu { overflow-x: visible; }
+
+.bicim-liste { display: grid; gap: 3px; min-width: 168px; }
+.bicim-liste__oge {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  width: 100%;
+  padding: 9px 12px;
+  border-radius: var(--r-s);
+  border: 0;
+  background: none;
+  color: var(--metin-soluk);
+  font-size: 13.5px;
+  text-align: left;
+  cursor: pointer;
+  transition: color var(--hiz-hizli), background var(--hiz-hizli);
+}
+.bicim-liste__oge svg { width: 16px; height: 16px; flex: 0 0 auto; }
+.bicim-liste__oge:hover { color: var(--metin); background: rgba(var(--krem-rgb), .08); }

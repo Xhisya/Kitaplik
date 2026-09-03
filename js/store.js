@@ -3,6 +3,7 @@
    kitaplar : üst bilgi        {id, ad, yazar, tur, sayfaSayisi, ...}
    dosyalar : ikili veriler    {id, pdf: Blob, kapak: Blob}
    metinler : yazılan sayfalar {id, sayfalar: [metin]}
+   gruplar  : kitap kümeleri  {id, ad, renk, kitaplar: [kitapId], sira}
    ============================================================ */
 window.KT = window.KT || {};
 
@@ -10,7 +11,7 @@ window.KT = window.KT || {};
   'use strict';
 
   var AD = 'kitaplik';
-  var SURUM = 2;
+  var SURUM = 3;
   var vt = null;
 
   function ac() {
@@ -29,6 +30,14 @@ window.KT = window.KT || {};
         if (!db.objectStoreNames.contains('gorseller')) {
           var g = db.createObjectStore('gorseller', { keyPath: 'id' });
           g.createIndex('kitapId', 'kitapId');
+        }
+        /* v3: kitap grupları. Yalnız YENİ bir depo eklenir — var olan
+           depolara dokunulmaz, hiçbir kayıt silinmez ya da dönüştürülmez.
+           Üyelik kitabın üstünde DEĞİL grubun üstünde durur: senk.js
+           sunucudan gelen kitabı sıfırdan kurduğu için kitaba yazılan
+           bir grup alanı ilk eşitlemede silinirdi. */
+        if (!db.objectStoreNames.contains('gruplar')) {
+          db.createObjectStore('gruplar', { keyPath: 'id' });
         }
       };
       istek.onsuccess = function () { vt = istek.result; coz(vt); };
@@ -112,6 +121,9 @@ window.KT = window.KT || {};
           islem('dosyalar', 'readwrite', function (s) { s.delete(id); }),
           islem('metinler', 'readwrite', function (s) { s.delete(id); })
         ]).then(function () {
+          /* Silinen kitap gruplarda asılı kalmasın. */
+          return depo.gruptanCikar(id).catch(function () {});
+        }).then(function () {
           /* Silme de eşitlenmeli: başka cihaz kitabı düşürebilsin. */
           if (KT.senk && KT.senk.silindi) KT.senk.silindi(id);
         });
@@ -237,6 +249,52 @@ window.KT = window.KT || {};
     /** Elle sıralamanın sonucunu yazar. Duyuru yapılmaz: sıra değişikliği
         kitabın dosyalarını yeniden yüklemeyi hak etmiyor; sunucuya tek bir
         küçük istekle senk.siraGonder üzerinden gidiyor. */
+
+    /* ---------- gruplar ----------
+       Grup, kitap kimliklerinden oluşan adlandırılmış bir kümedir. Kitap
+       kaydına dokunulmaz; bir kitap silinince grup listesinden de düşer
+       (bkz. depo.sil). Bir kitap yalnız tek gruba girer. */
+    gruplar: function () {
+      return islem('gruplar', 'readonly', function (s) { return s.getAll(); })
+        .then(function (liste) {
+          return (liste || []).sort(function (a, b) {
+            var f = (a.sira || 0) - (b.sira || 0);
+            return f || (a.olusturma || 0) - (b.olusturma || 0);
+          });
+        });
+    },
+
+    grup: function (id) {
+      return islem('gruplar', 'readonly', function (s) { return s.get(id); });
+    },
+
+    grupYaz: function (grup) {
+      var kayit = {
+        id: grup.id, ad: grup.ad, renk: grup.renk,
+        kitaplar: (grup.kitaplar || []).slice(),
+        sira: grup.sira || 0,
+        olusturma: grup.olusturma || Date.now(),
+        guncelleme: Date.now()
+      };
+      return islem('gruplar', 'readwrite', function (s) { s.put(kayit); return kayit; });
+    },
+
+    grupSil: function (id) {
+      return islem('gruplar', 'readwrite', function (s) { s.delete(id); return id; });
+    },
+
+    /** Bir kitabı gruptan çıkarır; hangi gruptaysa oradan düşer. */
+    gruptanCikar: function (kitapId) {
+      return depo.gruplar().then(function (liste) {
+        var etkilenen = liste.filter(function (g) {
+          return (g.kitaplar || []).indexOf(kitapId) >= 0;
+        });
+        return Promise.all(etkilenen.map(function (g) {
+          g.kitaplar = g.kitaplar.filter(function (x) { return x !== kitapId; });
+          return depo.grupYaz(g);
+        }));
+      });
+    },
     siraYaz: function (ciftler) {
       return Promise.all((ciftler || []).map(function (c) {
         return depo.kitap(c.id).then(function (k) {

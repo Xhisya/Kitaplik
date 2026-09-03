@@ -44,7 +44,7 @@ window.KT = window.KT || {};
   function bicimYaz(bicim) {
     d.bicimler[d.aktif] = bicim;
     bicimUygula();
-    if (bicimCubugu) bicimCubugu.tazele(bicim);
+    if (bicimCubugu) bicimCubugu.tazele(bicim, secimBicimi());
     kirlet();
   }
 
@@ -123,25 +123,69 @@ window.KT = window.KT || {};
     return false;
   }
 
-  /* ---------- yazım kipini sonradan değiştirme ---------- */
-  function yazimKipiDegistir() {
-    var simdiki = yazimKipi();
-    var hedef = simdiki === 'serbest' ? 'satir' : 'serbest';
-    var adlar = { satir: 'Satır satır yazma', serbest: 'Serbest yerleşim' };
+  /* ---------- seçime kalın / italik / boy ----------
+     Renk ve yazı tipiyle aynı yol: işaretlenen parça karakter aralığı
+     olarak saklanıyor, sayfanın düz metni hiç değişmiyor. Seçim yoksa
+     false döner ve çağıran sayfanın geneline uygular. */
+  function seciliAralik() {
+    var secim = d.sonSecim;
+    var yazac = $('#yazac');
+    if (!secim || !yazac) return null;
+    if (secim.s <= secim.b || secim.s > yazac.value.length) return null;
+    return secim;
+  }
 
-    KT.onay(adlar[hedef] + 'e geç?',
-      hedef === 'serbest'
-        ? 'Metni kutular hâlinde koyup istediğin yere sürükleyeceksin. Sayfaya ' +
-          'yazdığın mevcut metin silinmez, olduğu gibi kalır.'
-        : 'Metni yeniden sayfaya satır satır yazacaksın. Eklediğin metin kutuları ' +
-          'silinmez, yerlerinde durur.',
-      'Geç').then(function (evet) {
-        if (!evet) return;
-        d.kitap.yazimKipi = hedef;
-        yazimKipiUygula();
-        KT.depo.yamala(d.kitap.id, { yazimKipi: hedef }).catch(function () {});
-        KT.bildir(adlar[hedef] + ' açık.');
-      });
+  /** Seçimin şu anki biçimi — çubuk düğmeleri bunu yansıtır. */
+  function secimBicimi() {
+    var secim = seciliAralik();
+    if (!secim) return null;
+    var kapsayan = renkListesi().filter(function (r) {
+      return r.b <= secim.b && r.s >= secim.s;
+    })[0];
+    return kapsayan || { b: secim.b, s: secim.s };
+  }
+
+  function stilSecildi(alan, acik) {
+    var secim = seciliAralik();
+    if (!secim) return false;
+    var yama = {};
+    yama[alan] = acik;
+    d.renkler[d.aktif] = KT.bicim.aralikEkle(renkListesi(), secim.b, secim.s, yama);
+    boyaCiz();
+    kirlet();
+    if (bicimCubugu) bicimCubugu.tazele(bicimAl(), secimBicimi());
+    var kelime = $('#yazac').value.slice(secim.b, secim.s).trim();
+    KT.bildir('“' + KT.kisalt(kelime, 24) + '” ' +
+      (alan === 'kalin' ? 'kalınlaştırıldı' : 'italik yapıldı') +
+      (acik ? '.' : ' — geri alındı.'));
+    return true;
+  }
+
+  /**
+   * Seçili parçayı büyütür/küçültür.
+   * Ölçek sayfanın puntosunun ÜSTÜNE biner (em): sayfa puntosu değişince
+   * seçim de onunla birlikte ölçeklenir, oran korunur.
+   *
+   * Uyarı: boyama katmanı yazacın ARKASINDA aynı kutuda duruyor; parçaya
+   * verilen boy harflerin genişliğini değiştirdiği için o satırda imleç
+   * biraz kayar. Aynı ödünç seçime yazı tipi verirken de veriliyor
+   * (ölçüldü: kalın için 25 harfte ~3 px). Yazacı contenteditable'a
+   * çevirmeden bundan kaçınmanın yolu yok.
+   */
+  function boySecildi(carpan) {
+    var secim = seciliAralik();
+    if (!secim) return false;
+    var kapsayan = renkListesi().filter(function (r) {
+      return r.b <= secim.b && r.s >= secim.s;
+    })[0];
+    var simdiki = (kapsayan && kapsayan.olcek) || 1;
+    var olcek = Math.max(0.5, Math.min(3, Math.round(simdiki * carpan * 100) / 100));
+    d.renkler[d.aktif] = KT.bicim.aralikEkle(renkListesi(), secim.b, secim.s, { olcek: olcek });
+    boyaCiz();
+    kirlet();
+    if (bicimCubugu) bicimCubugu.tazele(bicimAl(), secimBicimi());
+    KT.bildir('Seçili yazı %' + Math.round(olcek * 100) + ' boyunda.');
+    return true;
   }
 
   function bicimUygula() {
@@ -257,6 +301,57 @@ window.KT = window.KT || {};
     setTimeout(olcuAyarla, 450);      /* geçiş bitince sayfa yeniden ölçülür */
   }
 
+  /* ---------- biçim çubuğu kaydırma tuşları ----------
+     Çubuk dolunca (16 yazı tipi, renkler, sayfa renkleri, sticker, kutu…)
+     dar ekranda yatay kayıyor. İki ucuna birer ok konur: basılı tutunca
+     akıcı kayar, tek tıkta bir adım gider. Kaydıracak yer yoksa oklar
+     kendiliğinden gizlenir. */
+  function cubukKaydirmaKur() {
+    var cubuk = KT.$('.bicim-cubugu', $('#yazmaBicim'));
+    var kap = $('#yazmaBicim');
+    if (!cubuk || !kap || KT.$('.bicim-ok', kap)) return;
+
+    function ok(yon) {
+      var d = el('button', {
+        type: 'button',
+        sinif: 'bicim-ok bicim-ok--' + (yon < 0 ? 'sol' : 'sag'),
+        'aria-label': yon < 0 ? 'Paneli sola kaydır' : 'Paneli sağa kaydır',
+        title: yon < 0 ? 'Sola kaydır' : 'Sağa kaydır',
+        html: KT.simge(yon < 0 ? 'sol' : 'sag')
+      });
+      var saat = 0;
+      function adim(miktar) { cubuk.scrollLeft += yon * miktar; oklariTazele(); }
+      d.addEventListener('click', function () { adim(160); });
+      d.addEventListener('pointerdown', function () {
+        clearInterval(saat);
+        saat = setInterval(function () { adim(26); }, 24);
+      });
+      ['pointerup', 'pointerleave', 'pointercancel'].forEach(function (o) {
+        d.addEventListener(o, function () { clearInterval(saat); });
+      });
+      return d;
+    }
+
+    var solOk = ok(-1), sagOk = ok(1);
+    kap.appendChild(solOk);
+    kap.appendChild(sagOk);
+
+    function oklariTazele() {
+      var tasma = cubuk.scrollWidth - cubuk.clientWidth;
+      var gerek = tasma > 4;
+      kap.classList.toggle('kaydirilir', gerek);
+      solOk.disabled = !gerek || cubuk.scrollLeft <= 2;
+      sagOk.disabled = !gerek || cubuk.scrollLeft >= tasma - 2;
+    }
+
+    cubuk.addEventListener('scroll', oklariTazele, { passive: true });
+    window.addEventListener('resize', oklariTazele);
+    /* Çubuğun eni yazı tipi eklenip silindikçe de değişiyor; ölçüyü
+       gözlemek pencere olayını beklemekten kesin. */
+    if (window.ResizeObserver) new ResizeObserver(oklariTazele).observe(cubuk);
+    setTimeout(oklariTazele, 60);
+  }
+
   function bicimKapagiKur() {
     var tut = $('#bicimTutamak');
     if (!tut) return;
@@ -355,7 +450,7 @@ window.KT = window.KT || {};
     sayfaSeridiCiz();
     sayacCiz();
     bicimUygula();
-    if (bicimCubugu) bicimCubugu.tazele(bicimAl());
+    if (bicimCubugu) bicimCubugu.tazele(bicimAl(), null);
     gorselleriCiz();
     kutulariCiz();
     d.sonMetin = yazac.value;
@@ -861,8 +956,12 @@ window.KT = window.KT || {};
   }
 
   /* ---------- yazım kipi ----------
-     'satir'   → metin sayfaya satır satır yazılır (varsayılan, eski davranış)
-     'serbest' → metin kutulara yazılır, sayfanın istenen yerine konur */
+     Her kitap artık SATIR SATIR başlar; açılışta kip sorulmuyor ve
+     çubukta kip değiştirme düğmesi yok. Metin kutusu her kitapta
+     "Ekle" menüsünden konulabiliyor.
+
+     'serbest' değeri yalnız daha önce o kipi seçmiş kitaplarda kalıyor;
+     onların davranışı bozulmasın diye kip okuması duruyor. */
   function yazimKipi() {
     return (d.kitap && d.kitap.yazimKipi === 'serbest') ? 'serbest' : 'satir';
   }
@@ -870,56 +969,6 @@ window.KT = window.KT || {};
   function yazimKipiUygula() {
     var kok = KT.$('.yazma');
     if (kok) kok.classList.toggle('yazma--serbest', yazimKipi() === 'serbest');
-  }
-
-  /**
-   * Kitap ilk kez açıldığında hangi kiple yazılacağını sorar.
-   * Yanıt kitapta saklanır; bir daha sorulmaz. Sayfalarında yazı olan
-   * kitaplarda hiç sorulmaz — mevcut kitapların davranışı değişmez.
-   */
-  function yazimKipiSor() {
-    if (!d.kitap || d.kitap.yazimKipi) return Promise.resolve();
-    var doluMu = d.sayfalar.some(function (s) { return (s || '').trim(); });
-    if (doluMu) { d.kitap.yazimKipi = 'satir'; return Promise.resolve(); }
-
-    return new Promise(function (coz) {
-      var secim = null;
-      function sec(kip) {
-        secim = kip;
-        KT.kipKapat();
-      }
-      var govde = el('div', { sinif: 'yollar' },
-        el('button', { sinif: 'yol', onclick: function () { sec('satir'); } },
-          el('div', { sinif: 'yol__ad', metin: 'Satır satır yaz' }),
-          el('div', { sinif: 'yol__aciklama', metin:
-            'Klasik yol: metin sayfaya baştan sona akar, satırlar kendiliğinden diziliir. ' +
-            'Roman, hikâye, deneme için.' })
-        ),
-        el('button', { sinif: 'yol', onclick: function () { sec('serbest'); } },
-          el('div', { sinif: 'yol__ad', metin: 'Serbest yerleşim' }),
-          el('div', { sinif: 'yol__aciklama', metin:
-            'Metin kutular hâlinde oluşur; her kutuyu sayfanın istediğin yerine ' +
-            'sürükleyip sabitlersin. Şiir, afiş, albüm sayfası için.' })
-        )
-      );
-      KT.kipAc({
-        ustlik: 'Nasıl yazalım?',
-        baslik: 'Sayfa düzeni',
-        altlik: 'Bunu şimdi seçiyorsun; sonradan biçim çubuğundaki "Metin kutusu" ile ' +
-                'her iki kipte de kutu ekleyebilirsin.',
-        govde: govde,
-        kapaninca: function () {
-          var kip = secim || 'satir';
-          d.kitap.yazimKipi = kip;
-          KT.depo.yamala(d.kitap.id, { yazimKipi: kip }).catch(function () {});
-          yazimKipiUygula();
-          if (kip === 'serbest') {
-            KT.bildir('Serbest yerleşim açık — "Metin kutusu" ile başla.');
-          }
-          coz();
-        }
-      });
-    });
   }
 
   /* ---------- sürükleme ve boyutlandırma ----------
@@ -1246,8 +1295,6 @@ window.KT = window.KT || {};
       yazimKipiUygula();
       durumYaz('Hazır', '');
       setTimeout(function () { $('#yazac').focus(); }, 260);
-      /* İlk açılışta yazım kipini sor (boş kitaplarda). */
-      yazimKipiSor();
     }).catch(function (h) {
       console.error(h);
       KT.bildir(h.message || 'Kitap açılamadı.', 'hata');
@@ -1293,9 +1340,12 @@ window.KT = window.KT || {};
       /* kullanıcının yüklediği font kitapla birlikte saklanır */
       fontYuklendi: ozelFontKaydet,
       fontSilindi: ozelFontSil,
-      kipDegistir: yazimKipiDegistir
+      /* seçime kalın/italik/boy — seçim yoksa false döner, çubuk sayfaya uygular */
+      stilSecildi: stilSecildi,
+      boySecildi: boySecildi
     });
     $('#yazmaBicim').appendChild(bicimCubugu);
+    cubukKaydirmaKur();
     surukleKur();
     bicimKapagiKur();
 
@@ -1310,11 +1360,18 @@ window.KT = window.KT || {};
     /* Renk düğmesine basılınca yazaç odağı kaybedebildiği için seçim ayrıca
        izlenir; boyama son bilinen seçime uygulanır. Boş (imleç) seçim
        kaydedilmez, yoksa düğmeye giderken seçim silinmiş sayılıyordu. */
+    var secimSaati = 0;
     document.addEventListener('selectionchange', function () {
       if (document.activeElement !== yazac) return;
       var s = secimiOku();
       if (s) d.sonSecim = s;
       else if (document.activeElement === yazac) d.sonSecim = null;
+      /* Çubuktaki K/İ düğmeleri ve punto, seçimin biçimini göstermeli.
+         Her imleç kıpırdamasında çubuğu yeniden çizmemek için kısa gecikme. */
+      clearTimeout(secimSaati);
+      secimSaati = setTimeout(function () {
+        if (bicimCubugu) bicimCubugu.tazele(bicimAl(), secimBicimi());
+      }, 80);
     });
     yazac.addEventListener('scroll', function () { yazac.scrollTop = 0; });
 

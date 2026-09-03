@@ -81,7 +81,7 @@ async function uygulamayiYukle() {
 
   const sira = ['ui.js','ayarlar.js','store.js','api.js','senk.js','metin.js','gorsel.js',
     'sayfagorsel.js','sticker.js','yazibicim.js','pdfyaz.js','ogren.js','hesap.js','pdfyukle.js',
-    'inceleme.js','kunye.js','book3d.js','shelf.js','ekle.js','reader.js','writer.js','app.js'];
+    'inceleme.js','kunye.js','grup.js','book3d.js','shelf.js','ekle.js','reader.js','writer.js','app.js'];
   for (const ad of sira) {
     await new Promise((coz, red) => {
       const s = document.createElement('script');
@@ -544,16 +544,24 @@ window.fetch = function (girdi, ayar) {
     dogru(!!document.querySelector('.sayfa--yazilir .kmetin'),
       'Kayıtlı metin kutusu yazma ekranında göründü');
 
+    /* Çubuk kümelere ayrıldı; ekleme düğmeleri "Ekle" menüsünde,
+       renk paletleri de kendi açılır menülerinde duruyor. */
     const cubuk = document.querySelector('#yazmaBicim');
+    const acilirlar = [...cubuk.querySelectorAll('.bicim-acilir')];
+    acilirlar.forEach(a => { a.open = true; });
+    await bekle(200);
     const cubukEtiket = cubuk ? cubuk.textContent : '';
-    dogru(/Sticker/.test(cubukEtiket), 'Biçim çubuğunda Sticker düğmesi var');
-    dogru(/Metin kutusu/.test(cubukEtiket), 'Biçim çubuğunda Metin kutusu düğmesi var');
-    dogru(/Sayfa/.test(cubukEtiket), 'Sayfa rengi denetimi var');
+    dogru(/Sticker/.test(cubukEtiket), 'Çubukta Sticker seçeneği var');
+    dogru(/Metin kutusu/.test(cubukEtiket), 'Çubukta Metin kutusu seçeneği var');
+    dogru(/Kâğıt/.test(cubukEtiket), 'Sayfa (kâğıt) rengi denetimi var');
     dogru(KT.bicim.FONTLAR.length >= 16, 'On yeni yazı tipi eklendi',
       String(KT.bicim.FONTLAR.length));
 
+    const ekleOge = (kalip) => [...cubuk.querySelectorAll('.bicim-liste__oge')]
+      .find(b => kalip.test(b.textContent.trim()));
+
     /* Sticker penceresi açılıyor mu? */
-    [...cubuk.querySelectorAll('.dugme')].find(b => /^Sticker$/.test(b.textContent.trim())).click();
+    ekleOge(/^Sticker$/).click();
     await kosulBekle(() => document.querySelector('#perde .sticker-girdi'), 5000);
     dogru(!!document.querySelector('#perde .sticker-oniz .ksticker'),
       'Sticker penceresinde canlı önizleme var');
@@ -564,7 +572,9 @@ window.fetch = function (girdi, ayar) {
     await bekle(300);
 
     /* Metin kutusu penceresi */
-    [...cubuk.querySelectorAll('.dugme')].find(b => /Metin kutusu/.test(b.textContent)).click();
+    acilirlar.forEach(a => { a.open = true; });
+    await bekle(150);
+    ekleOge(/Metin kutusu/).click();
     await kosulBekle(() => /Sayfaya metin kutusu koy/.test(document.querySelector('#perde').textContent), 5000);
     dogru(/yalnız kendisine aittir/.test(document.querySelector('#perde').textContent),
       'Kutunun kendi yazı tipi/rengi olduğu anlatılıyor');
@@ -583,8 +593,12 @@ window.fetch = function (girdi, ayar) {
     /* ---------- 16) Bu turdaki düzeltmeler ---------- */
     yazSatir('bilgi', '--- Test 16: düzeltmeler ---');
 
-    /* Sayfa düzeni sonradan değiştirilebiliyor */
-    dogru(/Sayfa düzeni/.test(cubukEtiket), 'Sayfa düzenini değiştirme düğmesi var');
+    /* Yazım kipi seçimi kaldırıldı: her kitap satır satır başlıyor,
+       metin kutusu ekleme yine panelde duruyor. */
+    dogru(!/Sayfa düzeni/.test(cubukEtiket),
+      'Sayfa düzeni seçeneği çubuktan kalktı');
+    dogru(/Metin kutusu/.test(cubukEtiket),
+      'Metin kutusu ekleme panelde kaldı');
 
     /* Font grubu ve sınırı */
     dogru(KT.bicim.OZEL_EN_COK === 15, 'Aynı anda 15 font sınırı', String(KT.bicim.OZEL_EN_COK));

@@ -12,7 +12,7 @@ window.KT = window.KT || {};
   var ANAHTAR = 'kitaplik.ayar';
 
   var TEMALAR = [
-    { kod: 'gece',  ad: 'Gece Laciverti', zemin: '#282B4A', on: '#EEEBDA', vurgu: '#C6A15B' },
+    { kod: 'gece',  ad: 'Derin Deniz',    zemin: '#220049', on: '#F3ECF7', vurgu: '#ED254E' },
     { kod: 'sarap', ad: 'Şarap',          zemin: '#3E1F27', on: '#F0E4D8', vurgu: '#D2A24B' },
     { kod: 'orman', ad: 'Orman',          zemin: '#1D362C', on: '#E7EEE4', vurgu: '#C0A052' },
     { kod: 'mor',   ad: 'Mürekkep Moru',  zemin: '#2D1E45', on: '#ECE5F4', vurgu: '#D6A94E' },
@@ -33,8 +33,7 @@ window.KT = window.KT || {};
     hareket: true,    /* animasyonlar açık */
     bicimAcik: true,  /* yazma ekranındaki biçim paneli açık mı */
     sira: 'elle',     /* raf sıralaması: elle | ad | renk | boyut */
-    rafKipi: 'raf',   /* raf (ahşap raflar) | vitrin (ön yüz dönük ızgara) */
-    vitrinZemin: '',  /* boş = temanın zemini; yoksa serbest renk */
+    kitapYonu: 'on',  /* on (ön kapak) | sirt (sırtı dönük) | yatay */
     yazac: {}         /* yazma ekranı: kitap başına kip/renk gibi tercihler */
   };
 
@@ -114,12 +113,6 @@ window.KT = window.KT || {};
   }
 
   /* ---------- ayarlar penceresi ---------- */
-  /** Vitrin zemini için temanın kendi zemin rengi. */
-  function zeminVarsayilani() {
-    var t = TEMALAR.filter(function (x) { return x.kod === ayar.tema; })[0];
-    return (t && t.zemin) || '#282B4A';
-  }
-
   function pencere() {
     var govde = el('div');
 
@@ -175,60 +168,34 @@ window.KT = window.KT || {};
     );
     govde.appendChild(vurguSatiri);
 
-    /* --- raf görünümü --- */
-    var kipSecim = el('div', { sinif: 'secim', stil: 'max-width:330px' });
-    [{ kod: 'raf', ad: 'Ahşap raf' }, { kod: 'vitrin', ad: 'Vitrin' }].forEach(function (k) {
-      kipSecim.appendChild(el('button', {
+    /* --- kitap duruşu ---
+       Kitabın rafta nasıl durduğunu kullanıcı seçiyor: sırtı dönük
+       (klasik), ön yüzü dönük (kapak öne bakar) ya da yatık (üst üste). */
+    var yonSecim = el('div', { sinif: 'secim', stil: 'max-width:400px' });
+    [{ kod: 'on', ad: 'Ön yüzü dönük' },
+     { kod: 'sirt', ad: 'Sırtı dönük' },
+     { kod: 'yatay', ad: 'Yatay' }].forEach(function (k) {
+      yonSecim.appendChild(el('button', {
         type: 'button', sinif: 'secim__ogesi', metin: k.ad,
-        'aria-pressed': String(ayar.rafKipi === k.kod),
+        'aria-pressed': String(ayar.kitapYonu === k.kod),
         onclick: function () {
-          ayarla('rafKipi', k.kod);
-          KT.$$('.secim__ogesi', kipSecim).forEach(function (b) {
+          ayarla('kitapYonu', k.kod);
+          KT.$$('.secim__ogesi', yonSecim).forEach(function (b) {
             b.setAttribute('aria-pressed', String(b.textContent === k.ad));
           });
-          zeminSatiri.style.display = ayar.rafKipi === 'vitrin' ? '' : 'none';
           if (KT.raf && KT.raf.yenile) KT.raf.yenile();
         }
       }));
     });
     govde.appendChild(el('div', { sinif: 'ayar-satiri' },
       el('div', null,
-        el('div', { sinif: 'ayar-satiri__ad', metin: 'Raf görünümü' }),
+        el('div', { sinif: 'ayar-satiri__ad', metin: 'Kitap duruşu' }),
         el('div', { sinif: 'ayar-satiri__alt', metin:
-          'Ahşap rafta kitaplar sırtları dönük dizilir. Vitrinde ön kapaklar öne bakar; ' +
-          'kitabı çevirebilir, bıraktığında kendi kendine ön yüzüne döner.' })
+          'Kitap karesinin içinde nasıl dursun: ön kapağı öne bakarak, ' +
+          'sırtı dönük ya da yatık.' })
       ),
-      kipSecim
+      yonSecim
     ));
-
-    /* --- vitrin zemini (yalnız vitrin kipinde) --- */
-    var zeminGirdi = el('input', {
-      type: 'color', value: ayar.vitrinZemin || zeminVarsayilani(),
-      'aria-label': 'Vitrin arka plan rengi'
-    });
-    zeminGirdi.addEventListener('input', function () {
-      ayarla('vitrinZemin', zeminGirdi.value);
-      if (KT.raf && KT.raf.yenile) KT.raf.yenile();
-    });
-    var zeminSatiri = el('div', { sinif: 'ayar-satiri' },
-      el('div', null,
-        el('div', { sinif: 'ayar-satiri__ad', metin: 'Vitrin arka planı' }),
-        el('div', { sinif: 'ayar-satiri__alt', metin: 'Kitapların arkasındaki duvarın rengi.' })
-      ),
-      el('div', { sinif: 'vurgu-secim' },
-        zeminGirdi,
-        el('button', {
-          sinif: 'dugme dugme--kucuk dugme--hayalet', metin: 'Temanınki',
-          onclick: function () {
-            ayarla('vitrinZemin', '');
-            zeminGirdi.value = zeminVarsayilani();
-            if (KT.raf && KT.raf.yenile) KT.raf.yenile();
-          }
-        })
-      )
-    );
-    zeminSatiri.style.display = ayar.rafKipi === 'vitrin' ? '' : 'none';
-    govde.appendChild(zeminSatiri);
 
     /* --- okuma ışığı --- */
     var isikSecim = el('div', { sinif: 'secim', stil: 'max-width:330px' });
@@ -296,7 +263,7 @@ window.KT = window.KT || {};
         sinif: 'dugme dugme--kucuk dugme--hayalet', metin: 'Varsayılana dön',
         onclick: function () {
           ayar.tema = 'gece'; ayar.vurgu = ''; ayar.isik = 'yok'; ayar.hareket = true;
-          ayar.rafKipi = 'raf'; ayar.vitrinZemin = '';
+          ayar.kitapYonu = 'on';
           uygula(); yaz();
           KT.kipKapat();
           setTimeout(pencere, 260);

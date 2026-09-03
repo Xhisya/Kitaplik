@@ -125,19 +125,33 @@ doldurursun. Yazdıkça otomatik kaydedilir (sağ üstteki nokta yeşile döner)
 Sayfaya sığmayan metin için **"Taşanı yeni sayfaya aktar"** düğmesi çıkar; metni
 kelime ortasından bölmeden sonraki sayfaya taşır.
 
-**Biçim çubuğu** sayfanın hemen üstündedir:
+**Biçim çubuğu** sayfanın hemen üstünde, beş kümeye ayrılmış durur:
 
-| Ayar | Seçenekler |
+| Küme | İçerik |
 |---|---|
-| Yazı tipi | Kitap (Fraunces) · Klasik · Modern · Sade · Daktilo · El yazısı |
-| Punto | %10'luk adımlarla %55 – %220 |
-| Renk | altı hazır mürekkep + serbest renk seçici |
+| Yazı tipi | 16 yazı tipi + kendi fontunu yükle / sil |
+| Boy ve stil | − %100 + · **K**alın · *İ*talik |
 | Hiza | sola · iki yana · ortaya |
+| Renk | *Mürekkep* ve *Kâğıt* açılır palet menüleri |
+| Ekle | Resim · Sticker · Metin kutusu (açılır menü) · Tüm sayfalara |
+
+Renk paletleri ve ekleme düğmeleri açılır menülere alındı; etiket yazıları
+kaldırıldı — çubuk böylece yarı yarıya kısaldı ve tek satırda kalıyor.
+
+**Boy, kalın ve italik seçime uygulanır.** İmleçle bir parça işaretliyken K/İ
+ya da −/+ o parçayı değiştirir; seçim yokken sayfanın geneline işler ve kitabın
+kalanına akar. Renk ve yazı tipi de aynı şekilde çalışır.
 
 Biçim **kitap boyunca akar**: bir sayfada değiştirince, kendi biçimi yazılmamış
 sonraki sayfalar da onu sürdürür — her sayfada baştan ayarlamak gerekmez. Geriye
 dönüp bir sayfayı değiştirirsen yalnız oradan ileriye etki eder. "Tüm sayfalara"
 düğmesi biçimi bütün kitaba sabitler.
+
+Çubuk tek satırda kalır ve sığmadığında yatay kayar. Bu yüzden **iki ucunda birer
+kaydırma oku** vardır: tek tık bir adım (160 px) gider, basılı tutunca akıcı kayar.
+Uca gelen ok kendiliğinden pasifleşir, çubuk hiç taşmıyorsa oklar hiç görünmez.
+Çubuğun eni yazı tipi eklendikçe / silindikçe de değiştiği için ölçüsü bir
+`ResizeObserver` ile izlenir.
 
 **Resim ekleme.** Çubuktaki *Resim ekle* ile sayfaya görsel koyarsın:
 
@@ -213,16 +227,21 @@ kapağını açabilirsin**.
 
 | | |
 |---|---|
-| Ana renk | Midnight Indigo `#282B4A` |
-| Kâğıt / metin | Vanilla Cream `#EEEBDA` |
-| Vurgu | Pirinç `#C6A15B` |
-| Başlık yazı tipi | Fraunces (değişken) |
-| Arayüz yazı tipi | Jost |
+| Ana renk | Deepsea `#220049` |
+| Metin | yumuşak mor-beyaz `#F3ECF7` |
+| Vurgu | Strawberry `#ED254E` |
+| Ana yazı tipi | Fraunces (serif, değişken) |
+| Mikro etiket yazı tipi | Jost |
 
 Yazı tipleri `assets/fonts/` içinde yereldir; site çevrimdışı da aynı görünür.
+**Arayüzün ana yazısı artık serif (Fraunces).** Jost yalnız harf aralığı açılmış
+küçük BÜYÜK HARF mikro etiketlerde kalır — o boyutta serifin kontrastı kırılıp
+okunaksızlaşıyor (`--font-ana` / `--font-etiket`).
 
 Bu palet varsayılandır; Ayarlar'dan beş palet daha ve aydınlık bir tema seçilebilir,
-vurgu rengi serbestçe değiştirilebilir.
+vurgu rengi serbestçe değiştirilebilir. Renk adları değil ROL adları kullanılır
+(`--lacivert` = ana zemin, `--krem` = ön plan, `--pirinc` = vurgu); palet değişince
+değişken adları durur.
 
 ---
 
@@ -256,8 +275,9 @@ Kitaplik/
 │  ├─ hesap.js             Google girişi, oturum, hesap penceresi, dosya yedeği
 │  ├─ api.js               sunucu iletişimi (çerezli fetch, CSRF, 401 ve çevrimdışı)
 │  ├─ senk.js              hesap eşitlemesi: gönder, indir, aktar, çevrimdışı kuyruk
-│  ├─ store.js             IndexedDB: kitaplar / dosyalar / metinler
+│  ├─ store.js             IndexedDB: kitaplar / dosyalar / metinler / görseller / gruplar
 │  ├─ pdfyukle.js          pdf.js sarmalayıcı (künye, sayfa çizimi, kapak üretimi)
+│  ├─ grup.js              kitap grupları: küme kurma, düzenleme, dağıtma
 │  ├─ book3d.js            3B kitap kurucusu + döndürme denetimi
 │  ├─ shelf.js             raf + kitap sahnesi
 │  ├─ ekle.js              "Kitap Ekle" / "Kitap Yaz" sihirbazları
@@ -382,7 +402,7 @@ yoksa varsayılan palet bir kare görünüp değişirdi.
 
 ### Arayüz rengi
 
-Altı hazır palet: **Gece Laciverti** (varsayılan · Midnight Indigo), **Şarap**, **Orman**,
+Altı hazır palet: **Derin Deniz** (varsayılan · Deepsea + Strawberry), **Şarap**, **Orman**,
 **Mürekkep Moru**, **Kömür** ve aydınlık **Kâğıt**. Bunun yanında istediğin **vurgu rengini**
 seçebilirsin; açık tonu kendiliğinden türetilir.
 
@@ -538,17 +558,71 @@ kapatmaz.
 
 ---
 
-### Vitrin görünümü
+### Kitap dizisi (ızgara)
 
-Ayarlar → **Raf görünümü** ile iki düzen arasında geçilir:
+Raf ekranı bir **ızgara**: kareler referanstaki gibi **bitişik** (aralarında
+boşluk yok), her kitap kendi doygun renkli karesinde durur, kapak karenin
+ortasında **stüdyo fonu gölgelendirmesiyle** asılıdır — arkada yumuşak bir ışık
+havuzu, köşelerde derin düşüş. Afiş dili: kapak ile zemin ayrılsın diye kare,
+kapaktan belirgin biçimde daha açık ve daha doygundur.
 
-- **Ahşap raf** (varsayılan) — kitaplar sırtları dönük, raflara dizili.
-- **Vitrin** — kitaplar **ön kapakları dönük**, tek tek, ızgarada; altlarında yazar ve
-  kitap adı. Arka planın rengi Ayarlar'dan seçilir.
+Kare zemini kitabın **kendi cilt renginden** türetilir (`js/shelf.js` →
+`kareZemini`): rengin TONU korunur, doygunluk %66–86 ve açıklık %38–46 bandına
+yeniden kurulur. Böylece her kitap kendi rengini getirir ama kareler aynı dili
+konuşur. Doğrudan cilt rengi kullanıldığında kapak zeminde eriyip kayboluyordu.
 
-Vitrinde her kitap 360° çevrilebilir ve **bırakıldıktan 5 saniye sonra kendiliğinden
-ön yüzüne döner**. Dönüş en kısa yoldan yapılır: 350° çevrilmiş bir kitap geriye 10°
-gider, tam turu tekrar atmaz. Kitaba tıklamak yine kitap sahnesini açar.
+İki ince ayar kareleri bitişikken de okunur tutuyor: **(1)** komşu iki karenin
+tonu birbirine 34°'den yakınsa, ikincisi altın açı kadar (137°) kaydırılır —
+yoksa yan yana iki yakın renk tek bir blok gibi görünüyor. **(2)** Sarı–yeşil
+bandı (50°–175°) aynı HSL açıklığında gözle çok daha parlak durduğu için o
+bantta açıklık/doygunluk kısılır, neon yeşil kareler çıkmaz.
+
+Kapağına görsel yüklenmiş kitapta başlık cildin üstünde yazmadığından, kareye
+gelince altta bir **künye şeridi** (ad + yazar) belirir.
+
+> Ahşap kitaplık görünümü kaldırıldı (ondan önce de vitrin kaldırılmıştı).
+> `rafZemin` ayarı da düştü — kare rengi artık kitabın kendisinden geliyor.
+
+### Kitap grupları
+
+Birden çok kitap tek bir karede toplanabilir. Grup karesi üyelerinin ilk üç
+kapağını yelpaze gibi üst üste gösterir, altında grubun adı ve kitap sayısı
+yazar; kareye tıklamak gruba **girer** (yalnız o grubun kitapları dizilir),
+üstteki şeritten geri dönülür.
+
+- **Kurmak:** raf başlığındaki *Yeni grup* — ad, kare rengi ve kitaplar seçilir.
+- **Düzenlemek:** grup karesinin köşesindeki kalem, ya da grubun içindeyken
+  *Grubu düzenle*. Aynı pencereden **dağıtılır**: grup silinir, kitaplar kalır.
+- **Tek kitaptan:** kitap sahnesindeki *Gruba ekle* / *Grup: …* düğmesi.
+
+Bir kitap aynı anda **tek** gruba girer; başka bir gruba alınınca eskisinden
+düşer, boşalan grup kendiliğinden kalkar. Kitap silinince gruptan da düşer
+(`js/store.js` → `depo.sil` → `gruptanCikar`).
+
+**Üyelik grubun üstünde durur** (`grup.kitaplar = [kitapId]`), kitabın üstünde
+değil. Sebebi somut: `js/senk.js` → `kitabiIndir` sunucudan gelen kitabı alan
+alan sıfırdan kuruyor; kitaba yazılan bir `grup` alanı ilk eşitlemede sessizce
+silinirdi. Gruplar IndexedDB'de kendi deposunda tutuluyor (şema **v3**; yükseltme
+yalnız yeni depoyu ekler, var olan hiçbir kayda dokunmaz).
+
+### Kitap duruşu
+
+Ayarlar → **Kitap duruşu** ile kitabın karesinin içinde nasıl duracağı seçilir:
+
+- **Ön yüzü dönük** (varsayılan) — kapak tam karşıya bakar, eğim yok.
+- **Sırtı dönük** — klasik raf duruşu; kitap kendi cilt kalınlığı kadar yer tutar
+  ve her kitapta hafif, kendine özgü bir eğim olur.
+- **Yatay** — kitap yan yatar. Saat yönünün **tersine** 90° çevrilir; artı yönde
+  çevirmek sırt yazısını baş aşağı bırakıyordu.
+
+Üç duruşta da kitaba tıklamak kitap sahnesini açar ve **basılı tutup sürükleyerek
+elle sıralama** çalışır. Izgarada taşınan şey kitap düğmesi değil onu saran
+**karedir**; hedef, iki boyutlu ızgarada en yakın karenin merkezine göre bulunur
+(`surukTasi`).
+
+Kitabın piksel ölçüleri tek yerden gelir: `KT.kitap3d.olcu(kitap, ayar)`. Hem 3B
+figürü kuran `yap()` hem de yerleşim hesabı bu işlevi çağırır — iki yerde ayrı
+hesaplanırsa kitaplar kayardı.
 
 ### Yazma ekranı: yazı tipi ve sayfa rengi
 
@@ -586,18 +660,25 @@ silinir.
 Okuma ekranında eklenen sticker anında kaydedilir ve sayfa metnine dokunulmaz —
 taranmış PDF'lerde de çalışır.
 
-### Metin kutusu ve serbest yerleşim
+### Metin kutusu
 
-Yeni bir kitap ilk açıldığında sayfa düzeni sorulur:
+**Her kitap satır satır yazımla başlar** — açılışta sayfa düzeni sorulmaz, çubukta
+kip değiştirme düğmesi de yoktur. Metin sayfaya baştan sona akar.
 
-- **Satır satır yaz** — klasik yol, metin sayfaya baştan sona akar (varsayılan; sayfası
-  dolu olan mevcut kitaplarda hiç sorulmaz, davranışları değişmez).
-- **Serbest yerleşim** — metin sayfaya doğrudan yazılmaz; **kutu olarak** oluşur ve
-  istediğin yere sürüklenip sabitlenir. Şiir, afiş, albüm sayfası için.
+Buna rağmen **Ekle → Metin kutusu** her kitapta durur: sayfanın istediğin yerine bir
+kutu koyup sürükleyebilirsin. Kutular görseller gibi **çift tıklamayla** yeniden
+düzenlenir (metin, yazı tipi, renk, punto, genişlik, hizalama) ve aynı pencereden
+silinir. Her kutunun biçimi yalnız kendisine aittir.
 
-Seçim kitapta saklanır. Her iki kipte de biçim çubuğundaki **Metin kutusu** düğmesiyle
-kutu eklenebilir; kutular da görseller gibi **çift tıklamayla** yeniden düzenlenir
-(metin ve hizalama), aynı pencereden silinir.
+> Daha önce "serbest yerleşim" kipini seçmiş kitaplar bozulmadan çalışmayı sürdürür;
+> `writer.js` kip okumasını (`yazimKipi`) bu yüzden koruyor. Yeni kitaplara bu kip
+> hiç verilmiyor.
+
+> **Sticker/kutu katmanı tıklamayı yutmamalı.** `.sayfa__kutular` yazacın (`#yazac`,
+> z-index 2) üstünde, z-index 3'te durur. Katmanın kendisine `pointer-events: auto`
+> verilirse sayfanın her yerini kaplar ve satır satır yazma kipinde sayfaya
+> tıklayınca metin imleci hiç açılmaz. Bu yüzden katman `pointer-events: none`'dır;
+> tıklamayı yalnız içindeki kutular (`.ksticker`, `.kmetin`) alır.
 
 ---
 

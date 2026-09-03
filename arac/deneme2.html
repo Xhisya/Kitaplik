@@ -81,7 +81,7 @@ async function uygulamayiYukle() {
   localStorage.removeItem('kitaplik.hesap');
 
   const sira = ['ui.js','ayarlar.js','store.js','api.js','senk.js','metin.js','gorsel.js',
-    'sayfagorsel.js','sticker.js','yazibicim.js','pdfyaz.js','ogren.js','hesap.js','pdfyukle.js','inceleme.js','kunye.js','book3d.js',
+    'sayfagorsel.js','sticker.js','yazibicim.js','pdfyaz.js','ogren.js','hesap.js','pdfyukle.js','inceleme.js','kunye.js','grup.js','book3d.js',
     'shelf.js','ekle.js','reader.js','writer.js','app.js'];
   for (const ad of sira) {
     await new Promise((coz, red) => {
@@ -171,13 +171,13 @@ async function kitapEkle(id, ad, renk, sayfa) {
 
     /* GERÇEK isabet testiyle sürükleme: elementFromPoint hedefi bulmalı.
        (Sentetik olayı doğrudan öğeye göndermek bu hatayı gizlerdi.) */
-    /* Bırakma hedefi artık isabet testine değil, imlecin altındaki RAFTAKİ
-       en yakın kitaba göre belirleniyor: 3B kitabın gövdesi kendi yerleşim
-       kutusunun dışına taştığı için elementFromPoint komşuyu döndürebiliyor.
-       Denetlenen şey bu yüzden "bir rafın üstünde miyiz". */
+    /* Bırakma hedefi isabet testine değil, imlecin en yakınındaki KAREYE
+       göre belirleniyor: 3B kitabın gövdesi kendi yerleşim kutusunun dışına
+       taştığı için elementFromPoint komşuyu döndürebiliyor. Denetlenen şey
+       bu yüzden "ızgaranın üstünde miyiz". */
     const altOge = document.elementFromPoint(hk.left + hk.width / 2, hk.top + hk.height / 2);
-    dogru(!!(altOge && altOge.closest && altOge.closest('.raf__kitaplar')),
-      'Bırakma noktası gerçek isabet testiyle bir rafa düşüyor',
+    dogru(!!(altOge && altOge.closest && altOge.closest('.dizi__izgara')),
+      'Bırakma noktası gerçek isabet testiyle ızgaraya düşüyor',
       altOge ? altOge.className : 'null');
 
     kaynak.dispatchEvent(new PointerEvent('pointerdown', {
@@ -185,7 +185,9 @@ async function kitapEkle(id, ad, renk, sayfa) {
       pointerId: 1, button: 0
     }));
     await bekle(420);                                  /* basılı tutma eşiği */
-    dogru(kaynak.classList.contains('raf-kitap--suruluyor'), 'Basılı tutunca sürükleme başladı');
+    /* Taşınan şey kitap düğmesi değil onu saran kare. */
+    dogru(kaynak.closest('.dizi__hucre').classList.contains('raf-kitap--suruluyor'),
+      'Basılı tutunca kare kalktı');
 
     /* hedefin sağ yarısına bırak → hedeften SONRA yerleşmeli */
     document.dispatchEvent(new PointerEvent('pointermove', {
@@ -461,6 +463,325 @@ async function kitapEkle(id, ad, renk, sayfa) {
     dogru(!(dosyalar && dosyalar.pdf), 'Metne çevrilen kitapta PDF saklanmadı');
     KT.kipKapat();
     await bekle(200);
+
+    /* ============================================================
+       Kitap dizisi (ızgara) ve gruplar
+       ------------------------------------------------------------
+       Ahşap kitaplık kaldırıldı; kitaplar doygun renkli karelerden
+       oluşan bir ızgarada duruyor ve gruplanabiliyor.
+       ============================================================ */
+    yazSatir('bilgi', '--- kitap dizisi ---');
+    KT.git('raf');
+    await bekle(500);
+
+    const kap = document.querySelector('#raflar');
+    dogru(kap.classList.contains('dizi'), 'Kitaplar ızgara olarak çiziliyor');
+    dogru(!!document.querySelector('.dizi__izgara'), 'Izgara kabı var');
+    dogru(document.querySelectorAll('.dizi__hucre').length === rafSirasi().length,
+      'Her kitabın kendi karesi var',
+      document.querySelectorAll('.dizi__hucre').length + ' kare / ' + rafSirasi().length + ' kitap');
+    dogru(!!document.querySelector('.dizi__ekle'), 'Sonda "yeni kitap" karesi var');
+    dogru(getComputedStyle(document.querySelector('.dizi__izgara')).gap === '0px',
+      'Kareler bitişik (aralarında boşluk yok)');
+
+    /* Bitişik kareler aynı tona düşerse tek bir renk bloğu gibi görünüyor. */
+    const tonlar = [...document.querySelectorAll('.dizi__hucre')]
+      .map(h => parseInt((h.style.getPropertyValue('--kare').match(/hsl\((\d+)/) || [])[1], 10));
+    let yapisik = 0;
+    for (let i = 1; i < tonlar.length; i++) {
+      const f = Math.abs(((tonlar[i] - tonlar[i - 1] + 180) % 360 + 360) % 360 - 180);
+      if (f < 20) yapisik++;
+    }
+    dogru(yapisik === 0, 'Komşu karelerin tonu birbirinden ayrışıyor',
+      yapisik + ' komşu çift yakın');
+    dogru(!kap.classList.contains('kitaplik') && !document.querySelector('.raf__tahta'),
+      'Ahşap kitaplık kaldırıldı');
+
+    /* Kare zemini kitabın kendi renginden türetiliyor ve KAPAKTAN AÇIK olmalı;
+       aynı açıklıkta bir zeminde kapak eriyip kayboluyordu. */
+    const ilkKare = document.querySelector('.dizi__hucre');
+    const zemin = ilkKare.style.getPropertyValue('--kare');
+    dogru(/^hsl\(/.test(zemin), 'Kare zemini kitabın renginden türetildi', zemin);
+    /* Taban bant 38–46%; sarı–yeşil tonlar gözle daha parlak göründüğü için
+       10 puan kısılıyor, alt sınır bu yüzden 28. */
+    const acikligi = parseFloat((zemin.match(/(\d+)%\)/) || [])[1] || '0');
+    dogru(acikligi >= 28 && acikligi <= 48, 'Zemin açıklığı afiş bandında', zemin);
+
+    yazSatir('bilgi', '--- kitap duruşu ---');
+    const kutuOlc = (id) => {
+      const b = document.querySelector('#raflar .raf-kitap[data-id="' + id + '"]');
+      const r = b.getBoundingClientRect();
+      return { en: Math.round(r.width), boy: Math.round(r.height), sinif: b.className };
+    };
+    const olcuKitap = rafSirasi()[0];
+
+    KT.ayar.ayarla('kitapYonu', 'on'); KT.raf.yenile(); await bekle(400);
+    const onOlcu = kutuOlc(olcuKitap);
+    dogru(document.querySelector('#raflar').classList.contains('dizi--on'),
+      'Ön yüzü dönük kip uygulandı');
+    dogru(getComputedStyle(document.querySelector('.raf-kitap--on .kitap3d__govde'))
+            .getPropertyValue('--donY').trim() === '0deg',
+      'Ön kapak tam karşıya bakıyor');
+
+    KT.ayar.ayarla('kitapYonu', 'sirt'); KT.raf.yenile(); await bekle(400);
+    const sirtOlcu = kutuOlc(olcuKitap);
+    dogru(document.querySelector('#raflar').classList.contains('dizi--sirt'),
+      'Sırtı dönük kip uygulandı');
+    dogru(getComputedStyle(document.querySelector('.raf-kitap--sirt .kitap3d__govde'))
+            .getPropertyValue('--donY').trim() === '90deg',
+      'Sırtı dönük kitap 90° çevrili');
+    dogru(sirtOlcu.en < onOlcu.en,
+      'Sırtı dönük kitap ön yüzünden dar yer tutuyor', sirtOlcu.en + ' < ' + onOlcu.en);
+
+    KT.ayar.ayarla('kitapYonu', 'yatay'); KT.raf.yenile(); await bekle(400);
+    const yatOlcu = kutuOlc(olcuKitap);
+    dogru(document.querySelector('#raflar').classList.contains('dizi--yatay'),
+      'Yatık kip uygulandı');
+    dogru(yatOlcu.en > yatOlcu.boy, 'Yatık kitap enine uzanıyor',
+      yatOlcu.en + '×' + yatOlcu.boy);
+
+    KT.ayar.ayarla('kitapYonu', 'on'); KT.raf.yenile(); await bekle(400);
+
+    /* --- ızgarada elle sıralama: taşınan şey KARE --- */
+    yazSatir('bilgi', '--- ızgarada sürükleyerek sıralama ---');
+    document.querySelector('#sira [data-sira="elle"]').click();
+    await bekle(250);
+    const dOncesi = rafSirasi();
+    if (dOncesi.length >= 3) {
+      const dKaynak = document.querySelector('[data-id="' + dOncesi[0] + '"]');
+      const dHedef = document.querySelector('[data-id="' + dOncesi[2] + '"]');
+      dHedef.scrollIntoView({ block: 'center' });
+      await bekle(250);
+      const hk = dHedef.getBoundingClientRect();
+      const kk = dKaynak.getBoundingClientRect();
+
+      const altOge = document.elementFromPoint(hk.left + hk.width / 2, hk.top + hk.height / 2);
+      dogru(!!(altOge && altOge.closest && altOge.closest('.dizi__izgara')),
+        'Bırakma noktası gerçek isabet testiyle ızgaraya düşüyor',
+        altOge ? altOge.className : 'null');
+
+      dKaynak.dispatchEvent(new PointerEvent('pointerdown', {
+        bubbles: true, clientX: kk.left + kk.width / 2, clientY: kk.top + kk.height / 2,
+        pointerId: 1, button: 0
+      }));
+      await bekle(420);
+      const kalkan = dKaynak.closest('.dizi__hucre');
+      dogru(kalkan.classList.contains('raf-kitap--suruluyor'),
+        'Basılı tutunca kare kalktı (kitap düğmesi değil)');
+
+      /* hedefin sağ yarısına bırak → hedeften SONRA yerleşmeli */
+      document.dispatchEvent(new PointerEvent('pointermove', {
+        bubbles: true, clientX: hk.left + hk.width * 0.9, clientY: hk.top + hk.height / 2, pointerId: 1
+      }));
+      await bekle(150);
+      const dSonrasi = rafSirasi();
+      document.dispatchEvent(new PointerEvent('pointerup', { bubbles: true, pointerId: 1 }));
+      await bekle(400);
+
+      dogru(JSON.stringify(dSonrasi) !== JSON.stringify(dOncesi),
+        'Kareyi sürüklemek sırayı değiştirdi',
+        JSON.stringify(dOncesi.slice(0, 4)) + ' → ' + JSON.stringify(dSonrasi.slice(0, 4)));
+      dogru(dSonrasi.length === dOncesi.length,
+        'Sürüklemede hiçbir kitap kaybolmadı');
+    }
+
+    /* --- gruplar --- */
+    yazSatir('bilgi', '--- kitap grupları ---');
+    const tumKitap = await KT.depo.tumKitaplar();
+    const grup = {
+      id: 'g-deneme', ad: 'Gece Okumaları', renk: '#6B2E8F',
+      kitaplar: [tumKitap[0].id, tumKitap[1].id], sira: 0, olusturma: Date.now()
+    };
+    await KT.depo.grupYaz(grup);
+    await KT.raf.yenile();
+    await bekle(400);
+
+    dogru((await KT.depo.gruplar()).length === 1, 'Grup depoya yazıldı');
+    dogru(document.querySelectorAll('.dizi__hucre--grup').length === 1,
+      'Grup rafta tek bir kare olarak görünüyor');
+    dogru(document.querySelector('.dizi__ad').textContent === 'Gece Okumaları',
+      'Grubun adı karede yazıyor');
+    dogru(document.querySelectorAll('.grup-yigin__kart').length === 2,
+      'Grup karesinde üyelerin kapakları üst üste duruyor');
+    /* Gruptaki kitaplar ayrıca tek tek listelenmemeli */
+    dogru(document.querySelectorAll('.dizi__hucre').length === tumKitap.length - 1,
+      'Gruba giren kitaplar ayrıca tek başlarına dizilmiyor',
+      document.querySelectorAll('.dizi__hucre').length + ' kare / ' + tumKitap.length + ' kitap');
+
+    /* Üyelik kitabın üstünde DEĞİL grubun üstünde durmalı: senk.js sunucudan
+       gelen kitabı sıfırdan kurduğu için kitaba yazılan alan silinirdi. */
+    const uyeKitap = await KT.depo.kitap(tumKitap[0].id);
+    dogru(!('grup' in uyeKitap), 'Üyelik kitap kaydına yazılmıyor (eşitleme silerdi)');
+
+    document.querySelector('.dizi__ac').click();
+    await bekle(400);
+    dogru(!!document.querySelector('.dizi-serit'), 'Gruba girilince başlık şeridi çıkıyor');
+    dogru(document.querySelector('.dizi-serit__ad').textContent === 'Gece Okumaları',
+      'Şeritte grubun adı yazıyor');
+    dogru(document.querySelectorAll('.dizi__hucre').length === 2,
+      'Grubun içinde yalnız üyeleri diziliyor');
+
+    document.querySelector('.dizi-serit__geri').click();
+    await bekle(400);
+    dogru(!document.querySelector('.dizi-serit') && document.querySelectorAll('.dizi__hucre--grup').length === 1,
+      'Geri dönünce tüm kitaplar görünüyor');
+
+    /* Kitap silinince grup listesinden de düşmeli */
+    await KT.depo.sil(tumKitap[1].id);
+    const kalanGrup = await KT.depo.grup('g-deneme');
+    dogru(kalanGrup.kitaplar.length === 1 && kalanGrup.kitaplar.indexOf(tumKitap[1].id) < 0,
+      'Silinen kitap gruptan da düştü');
+    await KT.depo.grupSil('g-deneme');
+    await KT.raf.yenile();
+    await bekle(300);
+
+    /* ============================================================
+       Yazma paneli: kip sorulmuyor, kalın/italik/boy, kaydırma okları
+       ============================================================ */
+    yazSatir('bilgi', '--- yazma paneli ---');
+    KT.git('yazma', rafSirasi()[0]);
+    await kosulBekle(async () => !!document.querySelector('.bicim-cubugu'), 6000);
+    await bekle(600);
+
+    dogru(!document.querySelector('#perde.acik'),
+      'Kitap açılırken "sayfa düzeni" penceresi artık sorulmuyor');
+    dogru(!document.querySelector('.yazma').classList.contains('yazma--serbest'),
+      'Her kitap satır satır yazımla başlıyor');
+
+    const cubuk = document.querySelector('.bicim-cubugu');
+    dogru(document.querySelectorAll('.bicim-kume').length >= 4,
+      'Çubuk kümelere ayrıldı', document.querySelectorAll('.bicim-kume').length + ' küme');
+    dogru(document.querySelectorAll('.bicim-ayrac').length >= 3, 'Kümeler ayraçlarla bölündü');
+    dogru(!KT.$$('.bicim-cubugu .dugme').some(b => /Sayfa düzeni/.test(b.textContent)),
+      'Kip değiştirme düğmesi çubuktan kalktı');
+
+    /* "Ekle" menüsü metin kutusunu SÜRDÜRMELİ */
+    const ekleMenu = KT.$$('.bicim-acilir').pop();
+    ekleMenu.open = true;
+    await bekle(200);
+    const ekleOgeler = KT.$$('.bicim-liste__oge', ekleMenu).map(b => b.textContent.trim());
+    dogru(ekleOgeler.indexOf('Metin kutusu') >= 0,
+      'Metin kutusu ekleme paneldeki yerini koruyor', ekleOgeler.join(' · '));
+    dogru(document.querySelector('#yazmaBicim').classList.contains('menuAcik'),
+      'Menü açılınca çubuk taşmaya izin veriyor');
+    ekleMenu.open = false;
+    ekleMenu.dispatchEvent(new Event('toggle'));
+    await bekle(150);
+    dogru(!document.querySelector('#yazmaBicim').classList.contains('menuAcik'),
+      'Menü kapanınca taşma yeniden kapanıyor');
+
+    /* --- seçime kalın / italik / boy --- */
+    yazSatir('bilgi', '--- kalın, italik, boy ---');
+    const yazac = document.querySelector('#yazac');
+    yazac.focus();
+    yazac.value = 'Gece yarısı kapı çaldı. Kimse yoktu, yalnızca rüzgâr vardı.';
+    yazac.dispatchEvent(new Event('input', { bubbles: true }));
+    await bekle(300);
+
+    const kalinD = document.querySelector('.bicim-stil');
+    const italikD = document.querySelector('.bicim-stil--italik');
+    dogru(!!kalinD && !!italikD, 'Kalın ve italik düğmeleri panelde');
+
+    yazac.setSelectionRange(0, 15);
+    document.dispatchEvent(new Event('selectionchange'));
+    await bekle(200);
+    kalinD.click();
+    await bekle(300);
+    let katman = document.querySelector('.sayfa__boya');
+    dogru(!!katman && /font-weight:\s*700/.test(katman.innerHTML),
+      'Seçili parça kalınlaştı');
+    dogru(katman.textContent === yazac.value,
+      'Boyama katmanının metni yazacınkiyle birebir aynı');
+
+    yazac.setSelectionRange(21, 32);
+    document.dispatchEvent(new Event('selectionchange'));
+    await bekle(200);
+    italikD.click();
+    await bekle(300);
+    katman = document.querySelector('.sayfa__boya');
+    dogru(/font-style:\s*italic/.test(katman.innerHTML), 'Başka bir parça italik oldu');
+    dogru(/font-weight:\s*700/.test(katman.innerHTML), 'İlk parçanın kalınlığı bozulmadı');
+
+    yazac.setSelectionRange(21, 32);
+    document.dispatchEvent(new Event('selectionchange'));
+    await bekle(200);
+    KT.$$('.bicim-adim .ikon-dugme')[1].click();
+    await bekle(300);
+    katman = document.querySelector('.sayfa__boya');
+    dogru(/font-size:\s*1\.1em/.test(katman.innerHTML),
+      'Seçili parçanın boyu büyüdü', (katman.innerHTML.match(/font-size:[^;"]*/) || ['yok'])[0]);
+    dogru(/font-style:\s*italic/.test(katman.innerHTML),
+      'Boy değişince italik korundu (aralık alanları birleşiyor)');
+
+    /* Metin düz kalmalı: biçim aralık olarak saklanıyor, metne karışmıyor */
+    dogru(yazac.value.indexOf('<') < 0 && yazac.value.indexOf('span') < 0,
+      'Sayfanın kendi metni düz metin olarak kaldı');
+
+    /* Seçim yokken düğme sayfanın geneline işler ve YAZACA da uygulanır:
+       iki kutunun harf genişlikleri ayrışırsa imleç kayardı. */
+    yazac.setSelectionRange(0, 0);
+    document.dispatchEvent(new Event('selectionchange'));
+    await bekle(200);
+    KT.$$('.bicim-adim .ikon-dugme')[1].click();
+    await bekle(250);
+    dogru(document.querySelector('.bicim-punto').textContent !== '%100',
+      'Seçim yokken punto sayfanın geneline işledi',
+      document.querySelector('.bicim-punto').textContent);
+
+    /* --- kaydırma okları --- */
+    yazSatir('bilgi', '--- biçim çubuğu kaydırma okları ---');
+    const bicimKap = document.querySelector('#yazmaBicim');
+    const solOk = document.querySelector('.bicim-ok--sol');
+    const sagOk = document.querySelector('.bicim-ok--sag');
+    dogru(!!solOk && !!sagOk, 'Panelin iki ucunda kaydırma butonları var');
+
+    if (solOk && sagOk) {
+      const eskiEn = cubuk.style.maxWidth;
+      cubuk.style.maxWidth = '260px';
+      window.dispatchEvent(new Event('resize'));
+      await bekle(200);
+
+      dogru(bicimKap.classList.contains('kaydirilir'), 'Taşma varken oklar gösteriliyor');
+      dogru(solOk.disabled && !sagOk.disabled, 'Başta sol ok pasif, sağ ok etkin');
+
+      for (let i = 0; i < 12; i++) sagOk.click();
+      await bekle(150);
+      dogru(cubuk.scrollLeft > 0, 'Sağ ok paneli kaydırdı', 'scrollLeft=' + Math.round(cubuk.scrollLeft));
+      dogru(sagOk.disabled && !solOk.disabled, 'Sonda sağ ok pasif, sol ok etkin');
+
+      for (let i = 0; i < 14; i++) solOk.click();
+      await bekle(150);
+      dogru(Math.round(cubuk.scrollLeft) === 0, 'Sol ok paneli başa döndürdü');
+
+      /* Sığacak kadar geniş bırakılınca oklar kendiliğinden gizlenmeli.
+         Esneme kapatılmazsa çubuk kabına sığmak için büzülüp yine taşıyor. */
+      cubuk.style.maxWidth = 'none';
+      cubuk.style.flexShrink = '0';
+      window.dispatchEvent(new Event('resize'));
+      await bekle(200);
+      dogru(cubuk.scrollWidth - cubuk.clientWidth <= 4,
+        'Çubuk geniş bırakılınca taşma kalmadı',
+        'taşma=' + (cubuk.scrollWidth - cubuk.clientWidth));
+      dogru(!bicimKap.classList.contains('kaydirilir'), 'Taşma yokken oklar gizleniyor');
+      cubuk.style.maxWidth = eskiEn;
+      cubuk.style.flexShrink = '';
+      window.dispatchEvent(new Event('resize'));
+      await bekle(150);
+    }
+
+    /* ---------- klasik yazmada sayfaya tıklama ---------- */
+    yazSatir('bilgi', '--- satır satır yazmada imleç ---');
+    const katmanKutu = document.querySelector('.sayfa__kutular');
+    dogru(katmanKutu && getComputedStyle(katmanKutu).pointerEvents === 'none',
+      'Sticker/kutu katmanı sayfaya tıklamayı yutmuyor');
+
+    const yr = yazac.getBoundingClientRect();
+    const ustteki = document.elementFromPoint(yr.left + yr.width / 2, yr.top + 40);
+    dogru(!!(ustteki && (ustteki.id === 'yazac' || ustteki.closest('#yazac'))),
+      'Sayfanın üstündeki tıklama yazaca ulaşıyor',
+      ustteki ? (ustteki.id || ustteki.className) : 'null');
+    yazac.focus();
+    dogru(document.activeElement === yazac, 'Yazaca odaklanılabiliyor');
   } catch (h) {
     kalan++;
     yazSatir('hata', 'ÇÖKME: ' + (h && h.stack || h));

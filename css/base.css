@@ -1,6 +1,7 @@
 /* ============================================================
    Kitaplık · temel katman
-   Palet: Midnight Indigo #282B4A + Vanilla Cream #EEEBDA
+   Palet: Deepsea #220049 + Strawberry #ED254E
+   (yazı için yumuşak bir mor-beyaz: #F3ECF7)
    ============================================================ */
 
 :root {
@@ -10,31 +11,33 @@
        krem   = ön plan (yazı/çizgi)      derin = içe çökmüş yüzey
        pirinc = vurgu                     orta  = ışık/parlaklık katmanı
        golge  = gölge                     ustbar= üst çubuk zemini            */
-  --krem-rgb:    238, 235, 218;
-  --derin-rgb:   20, 22, 42;
-  --pirinc-rgb:  198, 161, 91;
-  --orta-rgb:    71, 76, 130;
-  --golge-rgb:   8, 9, 20;
-  --ustbar-rgb:  24, 26, 46;
-  --kiremit-rgb: 180, 101, 74;
+  --krem-rgb:    243, 236, 247;
+  --derin-rgb:   12, 0, 38;
+  --pirinc-rgb:  237, 37, 78;
+  --orta-rgb:    92, 40, 160;
+  --golge-rgb:   6, 0, 20;
+  --ustbar-rgb:  25, 0, 55;
+  --kiremit-rgb: 237, 37, 78;
 
   /* --- renkler --- */
-  --lacivert-950: #14162A;
-  --lacivert-900: #1B1D33;
-  --lacivert-850: #21243D;
-  --lacivert:     #282B4A;   /* ana */
-  --lacivert-600: #363A61;
-  --lacivert-500: #474C82;
-  --lacivert-400: #6A6FA6;
+  /* Değişken adları rol adıdır, renk adı değil: --lacivert = ana zemin,
+     --krem = ön plan, --pirinc = vurgu. Palet değişince adlar durur. */
+  --lacivert-950: #0C0020;
+  --lacivert-900: #14002E;
+  --lacivert-850: #1B003C;
+  --lacivert:     #220049;   /* ana — Deepsea */
+  --lacivert-600: #33076B;
+  --lacivert-500: #4A128F;
+  --lacivert-400: #6B35B5;
 
-  --krem:        #EEEBDA;
-  --krem-sicak:  #F6F3E7;
-  --krem-sonuk:  #DCD8C2;
-  --krem-golge:  #C3BEA4;
+  --krem:        #F3ECF7;
+  --krem-sicak:  #FBF7FD;
+  --krem-sonuk:  #DCCFE6;
+  --krem-golge:  #B9A6C7;
 
-  --pirinc:      #C6A15B;
-  --pirinc-acik: #E3C68E;
-  --kiremit:     #B4654A;
+  --pirinc:      #ED254E;    /* vurgu — Strawberry */
+  --pirinc-acik: #FF5C7C;
+  --kiremit:     #ED254E;
 
   --metin:       var(--krem);
   --metin-soluk: rgba(var(--krem-rgb), .62);
@@ -43,8 +46,8 @@
   --cizgi-koyu:  rgba(var(--derin-rgb), .35);
 
   /* --- yüzeyler --- */
-  --yuzey:       #2E3254;
-  --yuzey-2:     #343961;
+  --yuzey:       #2B0759;
+  --yuzey-2:     #340C68;
   --cam:         rgba(var(--krem-rgb), .05);
 
   /* --- ölçü --- */
@@ -64,6 +67,14 @@
   --yay-geri: cubic-bezier(.34, 1.56, .64, 1);
 
   --ustbar-h: 74px;
+
+  /* --- yazı ---
+     Arayüzün ana yazısı artık Fraunces (serif): referans görseldeki
+     dil bu. Jost yalnız 10–12 px, harf aralığı açılmış BÜYÜK HARF
+     mikro etiketlerde kalıyor — o boyutta serifin kontrastı kırılıp
+     okunaksızlaşıyor. */
+  --font-ana: 'Fraunces', 'Georgia', serif;
+  --font-etiket: 'Jost', system-ui, 'Segoe UI', sans-serif;
 }
 
 * { box-sizing: border-box; }
@@ -78,10 +89,11 @@ html {
 
 body {
   margin: 0;
-  font-family: 'Jost', system-ui, 'Segoe UI', sans-serif;
-  font-weight: 300;
+  font-family: var(--font-ana);
+  font-weight: 400;
   font-size: 16px;
   line-height: 1.6;
+  font-optical-sizing: auto;
   color: var(--metin);
   background: var(--lacivert);
   overflow: hidden;              /* ekranlar kendi içinde kayar */
@@ -90,9 +102,11 @@ body {
 }
 
 h1, h2, h3, h4 {
-  font-family: 'Fraunces', 'Georgia', serif;
+  font-family: var(--font-ana);
   font-weight: 700;
-  line-height: 1.08;
+  /* Fraunces'ın çıkıcıları uzun: 1.08'de büyük başlıkların tepesi
+     kırpılıyordu. */
+  line-height: 1.16;
   letter-spacing: -.015em;
   margin: 0;
 }
@@ -306,4 +320,30 @@ html[data-ekran="yazma"] .ustbar { transform: translateY(-100%); opacity: 0; poi
 html[data-motion="off"] *, html[data-motion="off"] *::before, html[data-motion="off"] *::after {
   animation: none !important;
   transition: none !important;
+}
+
+/* ============================================================
+   Mikro etiketler
+   ------------------------------------------------------------
+   Harf aralığı açılmış küçük BÜYÜK HARF yazılar (10–12 px) serifle
+   okunmuyor: Fraunces'ın ince/kalın kontrastı bu boyutta kırılıyor.
+   Tek kural hepsini Jost'a alır; ana yazı serif kalır.
+   ============================================================ */
+.uststart,
+.sayac__ad,
+.bicim-oge__ad,
+.detay__etiket,
+.olcu-satir__ad,
+.raf-ust__araclar .secim__ogesi,
+.dizi__sayi,
+.dizi-serit__sayi,
+.dizi__ekle,
+.grup-sec__baslik,
+.alan__etiket,
+.kip__ustlik,
+.yazma__durum,
+.okuma__durum,
+.yol__ad {
+  font-family: var(--font-etiket);
+  font-weight: 400;
 }

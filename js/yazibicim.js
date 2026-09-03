@@ -64,7 +64,8 @@ window.KT = window.KT || {};
     { ad: 'Ortaya', kod: 'center',  im: 'M4 6h16M7 11h10M4 16h16M8 21h8' }
   ];
 
-  var VARSAYILAN = { font: 0, punto: 1, renk: '#2A2D4B', hiza: 'justify' };
+  var VARSAYILAN = { font: 0, punto: 1, renk: '#2A2D4B', hiza: 'justify',
+                     kalin: false, italik: false };
 
   /* ---------- kullanıcının kendi fontları ----------
      Seçilen font dosyaları FontFace ile belgeye tanıtılır ve listenin
@@ -161,6 +162,8 @@ window.KT = window.KT || {};
     y.punto = (b && b.punto >= 0.55 && b.punto <= 2.2) ? b.punto : VARSAYILAN.punto;
     y.renk = (b && /^#[0-9a-f]{6}$/i.test(b.renk)) ? b.renk : VARSAYILAN.renk;
     y.hiza = (b && /^(left|justify|center)$/.test(b.hiza)) ? b.hiza : VARSAYILAN.hiza;
+    y.kalin = !!(b && b.kalin);
+    y.italik = !!(b && b.italik);
     return y;
   }
 
@@ -179,12 +182,18 @@ window.KT = window.KT || {};
     if (!r || r.s <= r.b) return false;
     var renkVar = /^#[0-9a-f]{6}$/i.test(r.renk || '');
     var fontVar = typeof r.font === 'number';
-    return renkVar || fontVar;
+    /* Kalın/italik yalnız TRUE iken kayda değer: false, "biçim yok" demek.
+       Yoksa her seçim, hiçbir şey taşımayan bir aralık bırakırdı. */
+    var stilVar = r.kalin === true || r.italik === true;
+    var boyVar = typeof r.olcek === 'number' && r.olcek !== 1;
+    return renkVar || fontVar || stilVar || boyVar;
   }
 
   function ayniMi(a, b) {
     return String(a.renk || '').toLowerCase() === String(b.renk || '').toLowerCase() &&
-           a.font === b.font;
+           a.font === b.font &&
+           !!a.kalin === !!b.kalin && !!a.italik === !!b.italik &&
+           (a.olcek || 1) === (b.olcek || 1);
   }
 
   function araliklariDuzenle(liste) {
@@ -194,10 +203,12 @@ window.KT = window.KT || {};
       var son = sonuc[sonuc.length - 1];
       if (son && r.b <= son.s) {
         if (ayniMi(son, r)) { son.s = Math.max(son.s, r.s); return; }
-        r = { b: Math.max(r.b, son.s), s: r.s, renk: r.renk, font: r.font };
+        r = { b: Math.max(r.b, son.s), s: r.s, renk: r.renk, font: r.font,
+              kalin: r.kalin, italik: r.italik, olcek: r.olcek };
         if (r.s <= r.b) return;
       }
-      sonuc.push({ b: r.b, s: r.s, renk: r.renk, font: r.font });
+      sonuc.push({ b: r.b, s: r.s, renk: r.renk, font: r.font,
+                   kalin: r.kalin, italik: r.italik, olcek: r.olcek });
     });
     return sonuc;
   }
@@ -213,16 +224,22 @@ window.KT = window.KT || {};
    */
   function aralikEkle(liste, b, s, bicim) {
     if (s <= b) return (liste || []).slice();
+    var nesne = bicim && typeof bicim === 'object';
     var yeniRenk = (typeof bicim === 'string') ? bicim : (bicim && bicim.renk);
-    var yeniFont = (bicim && typeof bicim === 'object') ? bicim.font : undefined;
+    var yeniFont = nesne ? bicim.font : undefined;
+    var yeniKalin = nesne ? bicim.kalin : undefined;
+    var yeniItalik = nesne ? bicim.italik : undefined;
+    var yeniOlcek = nesne ? bicim.olcek : undefined;
 
     var yeni = [];
     var kesisenler = [];
     (liste || []).forEach(function (r) {
       if (r.s <= b || r.b >= s) { yeni.push(r); return; }   /* kesişmiyor */
       kesisenler.push(r);
-      if (r.b < b) yeni.push({ b: r.b, s: b, renk: r.renk, font: r.font });
-      if (r.s > s) yeni.push({ b: s, s: r.s, renk: r.renk, font: r.font });
+      if (r.b < b) yeni.push({ b: r.b, s: b, renk: r.renk, font: r.font,
+                               kalin: r.kalin, italik: r.italik, olcek: r.olcek });
+      if (r.s > s) yeni.push({ b: s, s: r.s, renk: r.renk, font: r.font,
+                               kalin: r.kalin, italik: r.italik, olcek: r.olcek });
     });
 
     /* Kesişen aralıkların değerleri, verilmeyen alan için korunur. */
@@ -230,7 +247,10 @@ window.KT = window.KT || {};
     yeni.push({
       b: b, s: s,
       renk: yeniRenk === undefined ? eski.renk : yeniRenk,
-      font: yeniFont === undefined ? eski.font : yeniFont
+      font: yeniFont === undefined ? eski.font : yeniFont,
+      kalin: yeniKalin === undefined ? eski.kalin : yeniKalin,
+      italik: yeniItalik === undefined ? eski.italik : yeniItalik,
+      olcek: yeniOlcek === undefined ? eski.olcek : yeniOlcek
     });
     return araliklariDuzenle(yeni);
   }
@@ -260,7 +280,8 @@ window.KT = window.KT || {};
       var s = Math.max(0, Math.min(m.length, r.s));
       if (s <= b) return;
       if (b > yer) parcalar.push({ yazi: m.slice(yer, b), renk: null, font: undefined });
-      parcalar.push({ yazi: m.slice(b, s), renk: r.renk, font: r.font });
+      parcalar.push({ yazi: m.slice(b, s), renk: r.renk, font: r.font,
+                      kalin: r.kalin, italik: r.italik, olcek: r.olcek });
       yer = s;
     });
     if (yer < m.length) parcalar.push({ yazi: m.slice(yer), renk: null, font: undefined });
@@ -281,7 +302,9 @@ window.KT = window.KT || {};
     parcala(metin, liste).forEach(function (p) {
       var renk = guvenliRenk(p.renk);
       var font = (typeof p.font === 'number' && FONTLAR[p.font]) ? FONTLAR[p.font] : null;
-      if (!renk && !font) {
+      var kalin = p.kalin === true, italik = p.italik === true;
+      var olcek = (typeof p.olcek === 'number' && p.olcek > 0 && p.olcek !== 1) ? p.olcek : 0;
+      if (!renk && !font && !kalin && !italik && !olcek) {
         kutu.appendChild(document.createTextNode(p.yazi));
         return;
       }
@@ -289,6 +312,9 @@ window.KT = window.KT || {};
       if (renk) stil += 'color:' + renk + ';';
       /* Seçime verilen yazı tipi: yalnız o parçayı etkiler. */
       if (font) stil += 'font-family:' + font.yigin + ';';
+      if (kalin) stil += 'font-weight:700;';
+      if (italik) stil += 'font-style:italic;';
+      if (olcek) stil += 'font-size:' + olcek + 'em;';
       kutu.appendChild(el('span', { sinif: 'boya', stil: stil, metin: p.yazi }));
     });
   }
@@ -303,6 +329,10 @@ window.KT = window.KT || {};
     var b = duzelt(bicim);
     oge.style.fontFamily = FONTLAR[b.font].yigin;
     oge.style.textAlign = b.hiza;
+    /* Sayfa geneli kalın/italik hem yazaca hem boyama katmanına aynı
+       yazılır: iki kutunun harf genişlikleri ayrışırsa imleç kayar. */
+    oge.style.fontWeight = b.kalin ? '700' : '';
+    oge.style.fontStyle = b.italik ? 'italic' : '';
     oge.style.setProperty('--bicim-punto', b.punto);
     if (renksiz) {
       oge.style.removeProperty('color');
@@ -312,14 +342,66 @@ window.KT = window.KT || {};
     }
   }
 
+  /* ---------- açılır küçük menü ----------
+     Renk paletleri ve "ekle" düğmeleri çubuğu ölçüsüz uzatıyordu; artık
+     birer düğmenin altında açılıyorlar. <details> kullanılıyor: açılıp
+     kapanma tarayıcının işi, JS yalnız dışarı tıklayınca kapatıyor. */
+  var acilirlar = [];
+
+  function acilir(baslik, icerik, ek) {
+    var govde = el('div', { sinif: 'bicim-acilir__govde' }, icerik);
+    var ozet = el('summary', { sinif: 'bicim-acilir__dugme' },
+      ek || null,
+      el('span', { metin: baslik }),
+      el('svg', null)
+    );
+    /* <summary> içine SVG'yi el() ile kurmak yerine ok işareti CSS'ten gelir */
+    KT.$$('svg', ozet).forEach(function (x) { x.remove(); });
+    ozet.appendChild(el('i', { sinif: 'bicim-acilir__ok', 'aria-hidden': 'true' }));
+
+    var kok = el('details', { sinif: 'bicim-acilir' }, ozet, govde);
+    /* Panel kapanma canlandırması overflow:hidden istiyor; menü ise
+       taşmak zorunda. İkisi yalnız menü açıkken uzlaşır. */
+    kok.addEventListener('toggle', function () {
+      var kap = KT.$('#yazmaBicim');
+      if (!kap) return;
+      kap.classList.toggle('menuAcik', !!KT.$('.bicim-acilir[open]', kap));
+    });
+    acilirlar.push(kok);
+    return kok;
+  }
+
+  /* Dışarı tıklanınca açık menüler kapanır. Tek kez bağlanır. */
+  if (!window.__bicimAcilirKapat) {
+    window.__bicimAcilirKapat = true;
+    document.addEventListener('pointerdown', function (e) {
+      acilirlar.forEach(function (d) {
+        if (d.open && !d.contains(e.target)) d.open = false;
+      });
+    }, true);
+  }
+
   /**
    * Biçim çubuğunu kurar.
-   * @param {Object} ayar {al: ()=>bicim, degisti: (bicim)=>void, hepsine: ()=>void, resim: ()=>void}
+   *
+   * Düzen kümelere ayrıldı: [yazı tipi] · [boy + kalın/italik] · [hiza] ·
+   * [renkler] · [ekle]. Renk paletleri ve ekleme düğmeleri açılır menülere
+   * girdi; çubuk tek satırda ve kısa kalıyor.
+   *
+   * @param {Object} ayar {al, degisti, hepsine, resim, ...}
    */
   function cubuk(ayar) {
     var kok = el('div', { sinif: 'bicim-cubugu' });
 
-    /* --- yazı tipi ---
+    function kume() {
+      var k = el('div', { sinif: 'bicim-kume' });
+      for (var i = 0; i < arguments.length; i++) if (arguments[i]) k.appendChild(arguments[i]);
+      kok.appendChild(k);
+      return k;
+    }
+    function ayrac() { kok.appendChild(el('span', { sinif: 'bicim-ayrac', 'aria-hidden': 'true' })); }
+
+    /* ============ 1. yazı tipi ============
        Yerleşik fontlar ve kullanıcının kendi yükledikleri ayrı gruplarda
        listeleniyor; kendi fontları silinebilir. */
     var fontSec = el('select', { sinif: 'bicim-sec', 'aria-label': 'Yazı tipi' });
@@ -400,27 +482,71 @@ window.KT = window.KT || {};
     });
 
     fontListesiCiz();
-    kok.appendChild(el('label', { sinif: 'bicim-oge' },
-      el('span', { sinif: 'bicim-oge__ad', metin: 'Yazı' }), fontSec, fontYukleD, silD));
+    kume(fontSec, fontYukleD, silD);
+    ayrac();
 
-    /* --- punto --- */
+    /* ============ 2. boy, kalın, italik ============
+       Üçü de seçim varsa yalnız seçili parçaya, yoksa sayfaya işler
+       (writer.js → ayar.degisti / ayar.stilSecildi). */
     var puntoYazi = el('span', { sinif: 'bicim-punto', metin: '%100' });
     function puntoDegis(carpan) {
+      if (ayar.boySecildi && ayar.boySecildi(carpan)) return;
       var b = ayar.al();
       b.punto = Math.max(0.55, Math.min(2.2, Math.round(b.punto * carpan * 100) / 100));
       ayar.degisti(b);
     }
-    kok.appendChild(el('div', { sinif: 'bicim-oge' },
-      el('span', { sinif: 'bicim-oge__ad', metin: 'Punto' }),
+
+    var kalinD = el('button', {
+      type: 'button', sinif: 'bicim-stil', metin: 'K',
+      title: 'Kalın — seçili yazıya, seçim yoksa sayfaya',
+      'aria-label': 'Kalın', 'aria-pressed': 'false',
+      onclick: function () { stilDegis('kalin'); }
+    });
+    var italikD = el('button', {
+      type: 'button', sinif: 'bicim-stil bicim-stil--italik', metin: 'İ',
+      title: 'İtalik — seçili yazıya, seçim yoksa sayfaya',
+      'aria-label': 'İtalik', 'aria-pressed': 'false',
+      onclick: function () { stilDegis('italik'); }
+    });
+
+    function stilDegis(alan) {
+      var dugme = alan === 'kalin' ? kalinD : italikD;
+      var acik = dugme.getAttribute('aria-pressed') !== 'true';
+      if (ayar.stilSecildi && ayar.stilSecildi(alan, acik)) {
+        dugme.setAttribute('aria-pressed', String(acik));
+        return;
+      }
+      var b = ayar.al();
+      b[alan] = acik;
+      ayar.degisti(b);
+    }
+
+    kume(
       el('div', { sinif: 'bicim-adim' },
         el('button', { type: 'button', sinif: 'ikon-dugme ikon-dugme--mini', 'aria-label': 'Küçült',
-          html: KT.simge('eksi'), onclick: function () { puntoDegis(1 / 1.1); } }),
+          title: 'Yazıyı küçült', html: KT.simge('eksi'), onclick: function () { puntoDegis(1 / 1.1); } }),
         puntoYazi,
         el('button', { type: 'button', sinif: 'ikon-dugme ikon-dugme--mini', 'aria-label': 'Büyült',
-          html: KT.simge('arti'), onclick: function () { puntoDegis(1.1); } })
-      )));
+          title: 'Yazıyı büyült', html: KT.simge('arti'), onclick: function () { puntoDegis(1.1); } })
+      ),
+      kalinD, italikD
+    );
+    ayrac();
 
-    /* --- renk --- */
+    /* ============ 3. hizalama ============ */
+    var hizaSatiri = el('div', { sinif: 'bicim-hiza' });
+    HIZALAR.forEach(function (h) {
+      hizaSatiri.appendChild(el('button', {
+        type: 'button', 'data-hiza': h.kod, title: h.ad, 'aria-label': h.ad,
+        sinif: 'ikon-dugme ikon-dugme--mini',
+        html: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="' + h.im + '"/></svg>',
+        onclick: function () { var b = ayar.al(); b.hiza = h.kod; ayar.degisti(b); }
+      }));
+    });
+    kume(hizaSatiri);
+    ayrac();
+
+    /* ============ 4. renkler (açılır) ============ */
     var renkSatiri = el('div', { sinif: 'bicim-renkler' });
     RENKLER.forEach(function (r) {
       renkSatiri.appendChild(el('button', {
@@ -432,12 +558,12 @@ window.KT = window.KT || {};
     var ozelRenk = el('input', { type: 'color', sinif: 'bicim-ozelrenk', 'aria-label': 'Özel renk' });
     ozelRenk.addEventListener('input', function () { ayar.renkSecildi(ozelRenk.value); });
     renkSatiri.appendChild(ozelRenk);
-    kok.appendChild(el('div', { sinif: 'bicim-oge' },
-      el('span', { sinif: 'bicim-oge__ad', metin: 'Renk' }), renkSatiri));
 
-    /* --- sayfa rengi ---
-       Kitap genelinde geçerli: yazma ve okuma ekranında kâğıdın rengi.
-       Yalnız yazma ekranı bu denetimi verir (ayar.sayfaRengiAl tanımlıysa). */
+    var renkOrnek = el('i', { sinif: 'bicim-ornek', 'aria-hidden': 'true' });
+    var renkMenu = acilir('Mürekkep', renkSatiri, renkOrnek);
+
+    /* sayfa (kâğıt) rengi — kitap genelinde geçerli; yalnız yazma ekranı verir */
+    var kagitOrnek = null, kagitMenu = null;
     if (ayar.sayfaRengiAl) {
       var kagitSatiri = el('div', { sinif: 'bicim-renkler' });
       KAGITLAR.forEach(function (k) {
@@ -453,66 +579,64 @@ window.KT = window.KT || {};
       });
       ozelKagit.addEventListener('input', function () { ayar.sayfaRengiSecildi(ozelKagit.value); });
       kagitSatiri.appendChild(ozelKagit);
-      kok.appendChild(el('div', { sinif: 'bicim-oge' },
-        el('span', { sinif: 'bicim-oge__ad', metin: 'Sayfa' }), kagitSatiri));
+      kagitOrnek = el('i', { sinif: 'bicim-ornek', 'aria-hidden': 'true' });
+      kagitOrnek.style.background = ayar.sayfaRengiAl() || '#F6F3E7';
+      kagitMenu = acilir('Kâğıt', kagitSatiri, kagitOrnek);
     }
+    kume(renkMenu, kagitMenu);
+    ayrac();
 
-    /* --- hizalama --- */
-    var hizaSatiri = el('div', { sinif: 'bicim-hiza' });
-    HIZALAR.forEach(function (h) {
-      hizaSatiri.appendChild(el('button', {
-        type: 'button', 'data-hiza': h.kod, title: h.ad, 'aria-label': h.ad,
-        sinif: 'ikon-dugme ikon-dugme--mini',
-        html: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="' + h.im + '"/></svg>',
-        onclick: function () { var b = ayar.al(); b.hiza = h.kod; ayar.degisti(b); }
-      }));
-    });
-    kok.appendChild(el('div', { sinif: 'bicim-oge' },
-      el('span', { sinif: 'bicim-oge__ad', metin: 'Hiza' }), hizaSatiri));
-
-    /* --- resim, sticker, metin kutusu, tümüne uygula --- */
-    var sagOge = el('div', { sinif: 'bicim-oge bicim-oge--sag' },
+    /* ============ 5. ekleme ve tümüne uygulama ============ */
+    var ekleListesi = el('div', { sinif: 'bicim-liste' },
       el('button', {
-        type: 'button', sinif: 'dugme dugme--kucuk', html: KT.simge('resim') + ' Resim ekle',
-        onclick: function () { ayar.resim(); }
+        type: 'button', sinif: 'bicim-liste__oge', html: KT.simge('resim') + '<span>Resim</span>',
+        onclick: function () { kapat(); ayar.resim(); }
       })
     );
     if (ayar.sticker) {
-      sagOge.appendChild(el('button', {
-        type: 'button', sinif: 'dugme dugme--kucuk', metin: 'Sticker',
+      ekleListesi.appendChild(el('button', {
+        type: 'button', sinif: 'bicim-liste__oge', metin: 'Sticker',
         title: 'Sayfaya not stickerı yapıştır',
-        onclick: function () { ayar.sticker(); }
+        onclick: function () { kapat(); ayar.sticker(); }
       }));
     }
     if (ayar.metinKutusu) {
-      sagOge.appendChild(el('button', {
-        type: 'button', sinif: 'dugme dugme--kucuk', metin: 'Metin kutusu',
+      ekleListesi.appendChild(el('button', {
+        type: 'button', sinif: 'bicim-liste__oge', metin: 'Metin kutusu',
         title: 'Sayfanın istediğin yerine metin kutusu koy',
-        onclick: function () { ayar.metinKutusu(); }
+        onclick: function () { kapat(); ayar.metinKutusu(); }
       }));
     }
-    if (ayar.kipDegistir) {
-      sagOge.appendChild(el('button', {
-        type: 'button', sinif: 'dugme dugme--kucuk dugme--hayalet', metin: 'Sayfa düzeni',
-        title: 'Satır satır yazma ile serbest yerleşim arasında geç',
-        onclick: function () { ayar.kipDegistir(); }
-      }));
-    }
-    sagOge.appendChild(el('button', {
-      type: 'button', sinif: 'dugme dugme--kucuk dugme--hayalet', metin: 'Tüm sayfalara',
-      title: 'Bu biçimi kitabın bütün sayfalarına uygula',
-      onclick: function () { ayar.hepsine(); }
-    }));
-    kok.appendChild(sagOge);
+    var ekleMenu = acilir('Ekle', ekleListesi);
+    function kapat() { ekleMenu.open = false; }
+
+    kume(
+      ekleMenu,
+      el('button', {
+        type: 'button', sinif: 'dugme dugme--kucuk dugme--hayalet', metin: 'Tüm sayfalara',
+        title: 'Bu biçimi kitabın bütün sayfalarına uygula',
+        onclick: function () { ayar.hepsine(); }
+      })
+    );
 
     /* dışarıdan durum yansıtma */
-    kok.tazele = function (bicim) {
+    kok.tazele = function (bicim, secimBicimi) {
       var b = duzelt(bicim);
-      fontSec.value = String(b.font);
-      puntoYazi.textContent = '%' + Math.round(b.punto * 100);
-      ozelRenk.value = b.renk;
+      /* Seçim varsa düğmeler SEÇİMİN durumunu gösterir: kullanıcı seçtiği
+         parçanın kalın mı olduğunu görmek ister, sayfanınkini değil. */
+      var s = secimBicimi || null;
+      fontSec.value = String(typeof (s && s.font) === 'number' ? s.font : b.font);
+      puntoYazi.textContent = '%' + Math.round(((s && s.olcek) || 1) * b.punto * 100);
+      ozelRenk.value = (s && s.renk) || b.renk;
+      renkOrnek.style.background = (s && s.renk) || b.renk;
+      if (kagitOrnek && ayar.sayfaRengiAl) {
+        kagitOrnek.style.background = ayar.sayfaRengiAl() || '#F6F3E7';
+      }
+      kalinD.setAttribute('aria-pressed', String(s ? !!s.kalin : !!b.kalin));
+      italikD.setAttribute('aria-pressed', String(s ? !!s.italik : !!b.italik));
       KT.$$('[data-renk]', renkSatiri).forEach(function (d) {
-        d.setAttribute('aria-pressed', String(d.dataset.renk.toLowerCase() === b.renk.toLowerCase()));
+        var etkin = (s && s.renk) || b.renk;
+        d.setAttribute('aria-pressed', String(d.dataset.renk.toLowerCase() === String(etkin).toLowerCase()));
       });
       KT.$$('[data-hiza]', hizaSatiri).forEach(function (d) {
         d.setAttribute('aria-pressed', String(d.dataset.hiza === b.hiza));
@@ -520,7 +644,6 @@ window.KT = window.KT || {};
     };
     return kok;
   }
-
   KT.bicim = {
     FONTLAR: FONTLAR,
     KAGITLAR: KAGITLAR,

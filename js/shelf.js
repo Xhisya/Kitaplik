@@ -12,10 +12,10 @@ window.KT = window.KT || {};
     kitaplar: [],
     suzgec: 'hepsi',
     arama: '',
+    gruplar: [],      /* kitap kümeleri (IndexedDB → gruplar) */
+    acikGrup: null,   /* içine girilmiş grubun kimliği */
     kapaklar: {}      /* id -> objectURL */
   };
-
-  var ROMEN = ['I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X', 'XI', 'XII'];
 
   /* ---------- kapak görselleri ----------
      Bir kitabın üç yüzü olabiliyor: ön kapak, arka kapak, sırt.
@@ -69,9 +69,13 @@ window.KT = window.KT || {};
        aktarılmamış cihaz kitaplarını gösterir. Başka bir hesabın
        kitapları burada görünmez. */
     var sahip = (KT.hesap && KT.hesap.kullaniciId) ? KT.hesap.kullaniciId() : null;
-    return KT.depo.gorunenKitaplar(sahip).then(function (liste) {
-      durum.kitaplar = liste;
-      return Promise.all(liste.map(function (k) { return kapakUrl(k.id); }));
+    return Promise.all([
+      KT.depo.gorunenKitaplar(sahip),
+      KT.depo.gruplar().catch(function () { return []; })
+    ]).then(function (ikisi) {
+      durum.kitaplar = ikisi[0];
+      durum.gruplar = ikisi[1] || [];
+      return Promise.all(ikisi[0].map(function (k) { return kapakUrl(k.id); }));
     }).then(function () {
       ciz();
       sayaclariCiz();
@@ -97,11 +101,12 @@ window.KT = window.KT || {};
     var veri = [
       ['Kitap', durum.kitaplar.length],
       ['Sayfa', toplamSayfa],
-      ['Kendi Yazdığın', yazilan]
+      ['Yazdığın', yazilan]
     ];
+    if (durum.gruplar && durum.gruplar.length) veri.push(['Grup', durum.gruplar.length]);
     kap.innerHTML = '';
     veri.forEach(function (v) {
-      kap.appendChild(el('div', null,
+      kap.appendChild(el('div', { sinif: 'sayac' },
         el('span', { sinif: 'sayac__deger', metin: KT.sayi(v[1]) }),
         el('span', { sinif: 'sayac__ad', metin: v[0] })
       ));
@@ -228,7 +233,9 @@ window.KT = window.KT || {};
   function surukBaslat(isaretciId) {
     if (!suruk.dugme) return;
     suruk.etkin = true;
-    suruk.dugme.classList.add('raf-kitap--suruluyor');
+    /* Taşınan şey kare olduğu için kalkma etkisi de kareye veriliyor. */
+    var hucre = suruk.dugme.closest('.dizi__hucre');
+    (hucre || suruk.dugme).classList.add('raf-kitap--suruluyor');
     var kap = $('#raflar');
     if (kap) kap.classList.add('suruluyor');
     try { suruk.dugme.setPointerCapture(isaretciId); } catch (h) {}
@@ -239,7 +246,10 @@ window.KT = window.KT || {};
     clearTimeout(suruk.saat);
     var kap = $('#raflar');
     if (kap) kap.classList.remove('suruluyor');
-    if (suruk.dugme) suruk.dugme.classList.remove('raf-kitap--suruluyor');
+    if (suruk.dugme) {
+      var kalkan = suruk.dugme.closest('.dizi__hucre') || suruk.dugme;
+      kalkan.classList.remove('raf-kitap--suruluyor');
+    }
 
     var tasindi = suruk.etkin && suruk.tasindi;
     suruk.etkin = false;
@@ -252,45 +262,53 @@ window.KT = window.KT || {};
   }
 
   /**
-   * Sürükleme sırasında düğümü imlecin bulunduğu yere taşır.
+   * Sürükleme sırasında kareyi imlecin bulunduğu yere taşır.
    *
-   * Hedef, isabet testiyle bulunan öğeden DEĞİL, imlecin altındaki rafın
-   * kitapları arasından yatay olarak en yakın olanı seçilerek belirlenir.
-   * Sebebi ölçülebilir: 3B kitabın görsel gövdesi kendi yerleşim kutusunun
-   * dışına taşıyor (sırt dönük dursun diye negatif kenar boşluğu var), bu
-   * yüzden elementFromPoint kitabın tam ortasında bile komşusunu döndürebiliyor.
+   * Izgarada taşınan şey kitap düğmesi DEĞİL, onu saran karedir
+   * (`.dizi__hucre`): kitap karenin içinde ortalanmış durduğu için
+   * düğmeyi tek başına taşımak kareyi boş bırakırdı.
+   *
+   * Hedef, isabet testiyle bulunan öğeden değil, imlecin en yakınındaki
+   * kareden seçilir: 3B kitabın görsel gövdesi kendi yerleşim kutusunun
+   * dışına taşıyor, bu yüzden elementFromPoint kitabın tam ortasında
+   * bile komşusunu döndürebiliyor.
    */
   function surukTasi(x, y) {
     var alt = document.elementFromPoint(x, y);
     if (!alt || !alt.closest) return;
 
-    var satir = alt.closest('.raf__kitaplar');
-    if (!satir) {
-      var kitap = alt.closest('.raf-kitap');
-      satir = kitap ? kitap.parentNode : null;
+    var izgara = alt.closest('.dizi__izgara');
+    if (!izgara) {
+      var yakin = alt.closest('.dizi__hucre');
+      izgara = yakin ? yakin.parentNode : null;
     }
-    if (!satir) return;
+    if (!izgara || !izgara.matches('.dizi__izgara')) return;
 
-    var komsular = KT.$$('.raf-kitap', satir).filter(function (d) { return d !== suruk.dugme; });
+    var kendi = suruk.dugme.closest('.dizi__hucre');
+    if (!kendi) return;
+
+    var komsular = KT.$$('.dizi__hucre', izgara).filter(function (d) { return d !== kendi; });
     if (!komsular.length) {
-      if (suruk.dugme.parentNode !== satir) {
-        satir.insertBefore(suruk.dugme, satir.querySelector('.raf-ekle') || null);
+      if (kendi.parentNode !== izgara) {
+        izgara.insertBefore(kendi, izgara.querySelector('.dizi__ekle') || null);
       }
       return;
     }
 
+    /* Izgara iki boyutlu: en yakın kare Öklid uzaklığıyla bulunur, sonra
+       imlecin o karenin solunda mı sağında mı olduğuna bakılır. */
     var enYakin = null, enKisa = Infinity, once = true;
     komsular.forEach(function (d) {
-      var kutu = d.getBoundingClientRect();
-      var orta = kutu.left + kutu.width / 2;
-      var uzaklik = Math.abs(x - orta);
-      if (uzaklik < enKisa) { enKisa = uzaklik; enYakin = d; once = x < orta; }
+      var k = d.getBoundingClientRect();
+      var ox = k.left + k.width / 2, oy = k.top + k.height / 2;
+      var uzaklik = (x - ox) * (x - ox) + (y - oy) * (y - oy);
+      if (uzaklik < enKisa) { enKisa = uzaklik; enYakin = d; once = x < ox; }
     });
 
     if (!enYakin) return;
     var yeniKomsu = once ? enYakin : enYakin.nextSibling;
-    if (yeniKomsu === suruk.dugme) return;                 /* zaten orada */
-    satir.insertBefore(suruk.dugme, yeniKomsu);
+    if (yeniKomsu === kendi) return;                       /* zaten orada */
+    izgara.insertBefore(kendi, yeniKomsu);
   }
 
   /** DOM'daki görünen sırayı kitaplara yazar. */
@@ -344,104 +362,125 @@ window.KT = window.KT || {};
   }
 
   /* ============================================================
-     Vitrin görünümü
+     Kitap dizisi (ızgara)
      ------------------------------------------------------------
-     Kitaplar sırtları değil ÖN KAPAKLARI dönük, tek tek, ızgarada
-     dizilir. Her kitap 360° çevrilebilir; bırakıldıktan 5 saniye
-     sonra kendiliğinden ön yüzüne döner (js/book3d.js → geriDonus).
-     Arka planın rengi Ayarlar'dan seçilir.
+     Kitaplar, her biri kendi doygun renkli karesinde duran bir
+     ızgarada diziliyor: kare zemini kitabın kendi cilt renginden
+     türetiliyor, kapak karenin ortasında sert bir gölgeyle duruyor.
+
+     Bir kare tek kitap ya da bir GRUP taşır. Grup karesi içindeki
+     ilk birkaç kapağı üst üste gösterir; tıklanınca yalnız o grubun
+     kitapları dizilir (durum.acikGrup).
+
+     Kitabın karedeki duruşu Ayarlar'dan seçilir (KT.ayar → kitapYonu):
+       on    → ön kapak öne bakar (varsayılan)
+       sirt  → sırtı dönük
+       yatay → yatık
      ============================================================ */
-  var VITRIN_GERI_DONUS = 5000;      /* ms — kullanıcı isteği */
-  var vitrinDenetimler = [];
+  var GRUP_ONIZLEME = 3;        /* grup karesinde gösterilen kapak sayısı */
 
-  function vitrinKipi() {
-    return KT.ayar.deger().rafKipi === 'vitrin';
+  function kitapYonu() {
+    var y = KT.ayar.deger().kitapYonu;
+    return (y === 'sirt' || y === 'yatay') ? y : 'on';
   }
 
-  function vitrinTemizle() {
-    vitrinDenetimler.forEach(function (d) { if (d && d.birak) d.birak(); });
-    vitrinDenetimler = [];
+  /* ---------- kare zemini ----------
+     Kitabın cilt rengi çoğu zaman koyu; kare zemini olarak doğrudan
+     kullanılınca kapak zeminden ayrılmıyor. Bu yüzden rengin TONU
+     korunup doygunluğu ve açıklığı sabit bir bantta yeniden kuruluyor:
+     her kitap kendi rengini getiriyor ama kareler aynı dili konuşuyor. */
+  function hexHsl(hex) {
+    var h = String(hex || '#2E3254').replace('#', '');
+    if (h.length === 3) h = h[0] + h[0] + h[1] + h[1] + h[2] + h[2];
+    var r = parseInt(h.slice(0, 2), 16) / 255,
+        g = parseInt(h.slice(2, 4), 16) / 255,
+        b = parseInt(h.slice(4, 6), 16) / 255;
+    if (!isFinite(r) || !isFinite(g) || !isFinite(b)) return { h: 250, s: 0.4, l: 0.3 };
+    var enB = Math.max(r, g, b), enK = Math.min(r, g, b), fark = enB - enK;
+    var ton = 0;
+    if (fark) {
+      if (enB === r) ton = ((g - b) / fark + (g < b ? 6 : 0));
+      else if (enB === g) ton = (b - r) / fark + 2;
+      else ton = (r - g) / fark + 4;
+      ton *= 60;
+    }
+    var acik = (enB + enK) / 2;
+    var doy = fark ? fark / (1 - Math.abs(2 * acik - 1)) : 0;
+    return { h: ton, s: doy, l: acik };
   }
 
-  function vitrinCiz(kap, liste) {
-    vitrinTemizle();
-    var zemin = KT.ayar.deger().vitrinZemin;
-    kap.classList.add('vitrin');
-    if (zemin) kap.style.setProperty('--vitrin-zemin', zemin);
-    else kap.style.removeProperty('--vitrin-zemin');
+  var TON_EN_AZ_FARK = 34;      /* komşu kareler bu kadar derece ayrışmalı */
 
-    var izgara = el('div', { sinif: 'vitrin__izgara' });
+  /**
+   * Karenin zemini.
+   * @param {Object} kitap
+   * @param {number} oncekiTon bir önceki karenin tonu (yoksa -1)
+   * @returns {{renk: string, ton: number}}
+   *
+   * Kareler bitişik olduğu için komşuların tonu birbirine yakın düşerse
+   * ikisi tek bir renk bloğu gibi görünüyor. Bu yüzden ton, öncekine çok
+   * yakınsa kaydırılıyor — kitabın kimliği korunur, ayrım sağlanır.
+   */
+  function kareZemini(kitap, oncekiTon) {
+    var t = hexHsl(KT.kitap3d.renkSec(kitap));
+    var ton = Math.round(t.h);
 
-    liste.forEach(function (kitap, i) {
-      var yuzler = durum.kapaklar[kitap.id] || {};
-      var hucre = el('div', {
-        sinif: 'vitrin__hucre',
-        stil: 'animation-delay:' + Math.min(560, i * 40) + 'ms'
-      });
+    if (oncekiTon >= 0) {
+      var fark = Math.abs(((ton - oncekiTon + 180) % 360 + 360) % 360 - 180);
+      /* Altın açıya yakın bir sıçrama: art arda birkaç yakın renk gelse
+         bile birikip yine aynı yere düşmüyor. */
+      if (fark < TON_EN_AZ_FARK) ton = (ton + 137) % 360;
+    }
 
-      var fig = KT.kitap3d.yap(kitap, {
-        boy: 250,
-        kapakUrl: yuzler.on,
-        arkaKapakUrl: yuzler.arka,
-        sirtUrl: yuzler.sirt,
-        yaprakli: false
-      });
-      hucre.appendChild(fig);
+    /* Kare, kapaktan belirgin biçimde AÇIK ve doygun olmalı: kapak koyu
+       ciltli olduğu için aynı açıklıkta bir zeminde eriyip kayboluyordu.
+       Doygunluk 66–86%, açıklık 38–46% — afiş dili. */
+    var doy = 0.66 + Math.min(0.2, t.s * 0.3);
+    var acik = 0.38 + (KT.karma(kitap.id) % 5) * 0.02;
 
-      /* Ön yüz tam karşıda dursun: hafif bir eğim derinliği gösterir
-         ama kapak okunur kalır. */
-      var denetim = KT.kitap3d.dondur(fig, hucre, {
-        /* Tam karşıdan: kitap ön yüzünü dosdoğru gösterir. */
-        baslangicY: 0, baslangicX: 0,
-        geriDonus: VITRIN_GERI_DONUS,
-        tiklayinca: function () { KT.git('detay', kitap.id); }
-      });
-      vitrinDenetimler.push(denetim);
-
-      hucre.appendChild(el('div', { sinif: 'vitrin__kunye' },
-        el('span', { sinif: 'vitrin__yazar', metin: kitap.yazar || 'Bilinmeyen Yazar' }),
-        el('span', { sinif: 'vitrin__ad', metin: kitap.ad || 'Adsız Kitap' })
-      ));
-      if (kitap.okunanSayfa > 1) hucre.appendChild(el('span', { sinif: 'raf-kitap__im' }));
-
-      izgara.appendChild(hucre);
-    });
-
-    izgara.appendChild(el('button', {
-      sinif: 'vitrin__ekle',
-      html: KT.simge('arti') + '<span>Yeni kitap</span>',
-      onclick: function () { KT.ekle.baslat(); }
-    }));
-
-    kap.appendChild(izgara);
+    /* Sarı–yeşil bandı (50°–175°) aynı HSL açıklığında gözle çok daha
+       parlak görünüyor; olduğu gibi bırakılınca neon yeşil kareler
+       çıkıyordu. O bantta açıklık ve doygunluk kısılıyor — orman/zeytin
+       tonuna iniyor, referanstaki ağırbaşlı afiş dili korunuyor. */
+    if (ton >= 50 && ton <= 175) { acik -= 0.1; doy -= 0.12; }
+    doy = Math.round(doy * 100);
+    acik = Math.round(acik * 100);
+    return { renk: 'hsl(' + ton + ' ' + doy + '% ' + acik + '%)', ton: ton };
   }
 
-  /* ---------- raf çizimi ---------- */
-  function kitapOgesi(kitap, sira) {
+  /* ---------- ızgara öğeleri ---------- */
+  function kitapBoyu() { return 232; }
+
+  function kitapOgesi(kitap, sira, yon) {
     var karma = KT.karma(kitap.id);
-    var boy = 196 + (karma % 5) * 11;                 /* 196–240px arası doğal fark */
     var dugme = el('button', {
-      sinif: 'raf-kitap',
+      sinif: 'raf-kitap raf-kitap--' + yon,
       'data-id': kitap.id,
-      'data-egim': String(1 + (karma % 3)),
+      'data-egim': yon === 'sirt' ? String(1 + (karma % 3)) : '0',
       'aria-label': kitap.ad + ' — kitabı aç',
       /* diziliş gecikmesi 700 ms'de biter: 60 kitaplık bir rafta tek tek
          belirmeyi beklemek gerekmesin */
       stil: 'animation-delay:' + Math.min(700, sira * 45) + 'ms'
     });
+
+    if (yon === 'yatay') {
+      var o = KT.kitap3d.olcu(kitap, { boy: kitapBoyu() });
+      dugme.style.width = o.boy + 'px';
+      dugme.style.height = o.derin + 'px';
+    }
+
     /* Üç yüz de veriliyor: ön kapak, arka kapak, sırt. Yoksa null gider
        ve mevcut cilt tasarımı çizilir. */
     var yuzler = durum.kapaklar[kitap.id] || {};
-    var fig = KT.kitap3d.yap(kitap, {
-      boy: boy,
+    dugme.appendChild(KT.kitap3d.yap(kitap, {
+      boy: kitapBoyu(),
       kapakUrl: yuzler.on,
       arkaKapakUrl: yuzler.arka,
       sirtUrl: yuzler.sirt,
       durgun: true,
       yaprakli: false,
-      sade: true            /* rafta görünmeyen yüzler çizilmez */
-    });
-    dugme.appendChild(fig);
+      sade: yon !== 'on'      /* ön yüz dönükken kitabın yanları da görünüyor */
+    }));
     dugme.appendChild(el('span', { sinif: 'raf-kitap__ad', metin: kitap.ad }));
     if (kitap.okunanSayfa > 1) dugme.appendChild(el('span', { sinif: 'raf-kitap__im' }));
     dugme.addEventListener('click', function () {
@@ -454,6 +493,112 @@ window.KT = window.KT || {};
   }
 
   /**
+   * Tek kitabın karesi.
+   * @param {number} oncekiTon komşu ayrımı için bir önceki karenin tonu
+   * @returns {{hucre: HTMLElement, ton: number}}
+   */
+  function kitapHucresi(kitap, sira, yon, oncekiTon) {
+    var zemin = kareZemini(kitap, oncekiTon);
+    var hucre = el('div', {
+      sinif: 'dizi__hucre',
+      stil: '--kare:' + zemin.renk + ';animation-delay:' + Math.min(560, sira * 40) + 'ms'
+    });
+    hucre.appendChild(el('div', { sinif: 'dizi__sahne' }, kitapOgesi(kitap, sira, yon)));
+    /* Kapağına görsel yüklenmiş kitapta başlık cildin üstünde yazmıyor;
+       imleç kareye gelince altta bir künye şeridi beliriyor. */
+    hucre.appendChild(el('div', { sinif: 'dizi__kunye dizi__kunye--gizli' },
+      el('span', { sinif: 'dizi__ad', metin: kitap.ad || 'Adsız Kitap' }),
+      el('span', { sinif: 'dizi__sayi', metin: KT.kisalt(kitap.yazar || '', 18) })
+    ));
+    return { hucre: hucre, ton: zemin.ton };
+  }
+
+  /** Grup karesi: birkaç kapak üst üste + ad ve sayı. */
+  function grupHucresi(grup, kitaplar, sira) {
+    var uyeler = (grup.kitaplar || [])
+      .map(function (id) {
+        return kitaplar.filter(function (k) { return k.id === id; })[0];
+      })
+      .filter(Boolean);
+
+    var hucre = el('div', {
+      sinif: 'dizi__hucre dizi__hucre--grup',
+      stil: '--kare:' + (grup.renk || '#4B2E6B') + ';animation-delay:' + Math.min(560, sira * 40) + 'ms'
+    });
+
+    var yigin = el('div', { sinif: 'grup-yigin' });
+    uyeler.slice(0, GRUP_ONIZLEME).forEach(function (k, i) {
+      var yuzler = durum.kapaklar[k.id] || {};
+      var kart = el('div', { sinif: 'grup-yigin__kart', stil: '--kat:' + i });
+      kart.appendChild(KT.kitap3d.yap(k, {
+        boy: 200,
+        kapakUrl: yuzler.on,
+        arkaKapakUrl: yuzler.arka,
+        sirtUrl: yuzler.sirt,
+        durgun: true, yaprakli: false, sade: false
+      }));
+      yigin.appendChild(kart);
+    });
+    if (!uyeler.length) {
+      yigin.appendChild(el('div', { sinif: 'grup-yigin__bos', metin: 'Boş grup' }));
+    }
+
+    var ac = el('button', {
+      sinif: 'dizi__ac',
+      'aria-label': grup.ad + ' grubunu aç (' + uyeler.length + ' kitap)',
+      onclick: function () { grubuAc(grup.id); }
+    }, yigin);
+
+    hucre.appendChild(el('div', { sinif: 'dizi__sahne' }, ac));
+    hucre.appendChild(el('div', { sinif: 'dizi__kunye' },
+      el('span', { sinif: 'dizi__ad', metin: grup.ad }),
+      el('span', { sinif: 'dizi__sayi', metin: KT.sayfaSozu ? (uyeler.length + ' kitap') : '' })
+    ));
+    hucre.appendChild(el('button', {
+      sinif: 'dizi__duzenle', 'aria-label': grup.ad + ' grubunu düzenle',
+      title: 'Grubu düzenle', html: KT.simge('kalem'),
+      onclick: function (e) {
+        e.stopPropagation();
+        KT.grup.duzenle(grup.id).then(function (degisti) { if (degisti) yenile(); });
+      }
+    }));
+    return hucre;
+  }
+
+  /* ---------- grup gezinme ---------- */
+  function grubuAc(id) {
+    durum.acikGrup = id;
+    ciz();
+    var kap = $('#raflar');
+    if (kap && kap.scrollIntoView) kap.scrollIntoView({ block: 'start', behavior: 'smooth' });
+  }
+
+  function grubuKapat() {
+    durum.acikGrup = null;
+    ciz();
+  }
+
+  /** Açık grubun başlık şeridi: geri dönüş + ad + düzenleme. */
+  function grupSeridi(grup, adet) {
+    return el('div', { sinif: 'dizi-serit' },
+      el('button', {
+        sinif: 'dizi-serit__geri', html: KT.simge('sol') + '<span>Tüm kitaplar</span>',
+        onclick: grubuKapat
+      }),
+      el('div', { sinif: 'dizi-serit__orta' },
+        el('span', { sinif: 'dizi-serit__ad', metin: grup.ad }),
+        el('span', { sinif: 'dizi-serit__sayi', metin: adet + ' kitap' })
+      ),
+      el('button', {
+        sinif: 'dugme dugme--kucuk dugme--hayalet', metin: 'Grubu düzenle',
+        onclick: function () {
+          KT.grup.duzenle(grup.id).then(function (degisti) { if (degisti) yenile(); });
+        }
+      })
+    );
+  }
+
+  /**
    * Rafları çizer.
    * @param {boolean} sessiz true ise diziliş animasyonu koşmaz — arama/süzgeç
    *   her tuş vuruşunda yeniden çizildiği için 40 kitabın hep birlikte yeniden
@@ -463,56 +608,80 @@ window.KT = window.KT || {};
     var kap = $('#raflar');
     if (!kap) return;
     var liste = suzulmus();
-    kap.classList.toggle('sessiz', !!sessiz);
-    vitrinTemizle();
+    var yon = kitapYonu();
+
     kap.innerHTML = '';
-    kap.classList.remove('vitrin');
+    kap.classList.add('dizi');
+    kap.classList.toggle('sessiz', !!sessiz);
+    ['sirt', 'on', 'yatay'].forEach(function (y) {
+      kap.classList.toggle('dizi--' + y, y === yon);
+    });
+
+    var gruplar = durum.gruplar || [];
+    var acik = durum.acikGrup
+      ? gruplar.filter(function (g) { return g.id === durum.acikGrup; })[0]
+      : null;
+    /* Silinmiş ya da dağıtılmış bir gruba dönülmesin. */
+    if (durum.acikGrup && !acik) { durum.acikGrup = null; }
+
+    /* Arama yapılırken gruplar açılmaz: kullanıcı bütün kitaplıkta arıyor. */
+    var arıyor = !!durum.arama.trim() || durum.suzgec !== 'hepsi';
+
+    if (acik && !arıyor) {
+      var uyeler = liste.filter(function (k) {
+        return (acik.kitaplar || []).indexOf(k.id) >= 0;
+      });
+      kap.appendChild(grupSeridi(acik, uyeler.length));
+      var gTon = -1;
+      kap.appendChild(izgara(uyeler.map(function (k, i) {
+        var h = kitapHucresi(k, i, yon, gTon);
+        gTon = h.ton;
+        return h.hucre;
+      })));
+      if (!uyeler.length) kap.appendChild(bosDurum());
+      return;
+    }
 
     if (!liste.length) {
       kap.appendChild(bosDurum());
       return;
     }
 
-    if (vitrinKipi()) { vitrinCiz(kap, liste); return; }
-
-    /* rafları ölçüye göre böl — kitap sırtı dönük durduğu için
-       yatayda kapladığı yer cilt kalınlığı kadardır */
-    var genislik = kap.clientWidth || 1100;
-    var bosluk = 6;
-    var dolgu = 2 * Math.min(40, Math.max(16, genislik * 0.024));   /* .raf__kitaplar yan dolgusu */
-    var ekleYuvasi = genislik < 760 ? 66 : 100;                     /* son raftaki "yeni" yuvası */
-    var kullanilabilir = Math.max(120, genislik - dolgu - ekleYuvasi);
-    var satirlar = [], simdiki = [], toplam = 0;
-
-    liste.forEach(function (k) {
-      /* Kullanıcının kalınlık ayarı yerleşime de yansımalı, yoksa kitaplar
-         görsel olarak incelirken yerleşimde eski yerlerini kaplıyor. */
-      var yer = Math.min(100, KT.kalinlik(k.sayfaSayisi, KT.kitap3d.kalinlikCarpani(k))) + bosluk;
-      if (toplam + yer > kullanilabilir && simdiki.length) {
-        satirlar.push(simdiki); simdiki = []; toplam = 0;
-      }
-      simdiki.push(k); toplam += yer;
-    });
-    if (simdiki.length) satirlar.push(simdiki);
-
+    /* Gruplar önce, sonra hiçbir gruba girmemiş kitaplar. Arama sırasında
+       gruplama görmezden gelinir; her kitap tek tek listelenir. */
+    var hucreler = [];
     var sayac = 0;
-    satirlar.forEach(function (satir, i) {
-      var raf = el('div', { sinif: 'raf', stil: 'animation-delay:' + (i * 90) + 'ms' });
-      var kitaplar = el('div', { sinif: 'raf__kitaplar' });
-      satir.forEach(function (k) { kitaplar.appendChild(kitapOgesi(k, sayac++)); });
 
-      if (i === satirlar.length - 1) {
-        kitaplar.appendChild(el('button', {
-          sinif: 'raf-ekle',
-          html: KT.simge('arti') + '<span>Yeni</span>',
-          onclick: function () { KT.ekle.baslat(); }
-        }));
-      }
-      raf.appendChild(kitaplar);
-      raf.appendChild(el('div', { sinif: 'raf__tahta' }));
-      raf.appendChild(el('span', { sinif: 'raf__etiket', metin: (ROMEN[i] || (i + 1)) + '. Raf' }));
-      kap.appendChild(raf);
+    if (!arıyor) {
+      gruplar.forEach(function (g) {
+        var uyeVar = (g.kitaplar || []).some(function (id) {
+          return liste.some(function (k) { return k.id === id; });
+        });
+        if (uyeVar) hucreler.push(grupHucresi(g, liste, sayac++));
+      });
+    }
+
+    var tekler = arıyor ? liste : KT.grup.serbestler(liste, gruplar);
+    var oncekiTon = -1;
+    tekler.forEach(function (k) {
+      var h = kitapHucresi(k, sayac++, yon, oncekiTon);
+      oncekiTon = h.ton;
+      hucreler.push(h.hucre);
     });
+
+    kap.appendChild(izgara(hucreler));
+  }
+
+  /** Kareleri ızgaraya dizer ve sona "yeni kitap" karesini koyar. */
+  function izgara(hucreler) {
+    var kok = el('div', { sinif: 'dizi__izgara' });
+    hucreler.forEach(function (h) { kok.appendChild(h); });
+    kok.appendChild(el('button', {
+      sinif: 'dizi__ekle',
+      html: KT.simge('arti') + '<span>Yeni kitap</span>',
+      onclick: function () { KT.ekle.baslat(); }
+    }));
+    return kok;
   }
 
   function bosDurum() {
@@ -631,8 +800,10 @@ window.KT = window.KT || {};
     if (kitap.harf) satirlar.push(['Yazılan harf', KT.sayi(kitap.harf)]);
     satirlar.push(['Rafa girişi', KT.tarih(kitap.olusturma)]);
     satirlar.forEach(function (v) {
-      kunye.appendChild(el('div', null,
-        el('span', { sinif: 'sayac__deger', stil: 'font-size:22px', metin: v[1] }),
+      /* Raf başlığındaki sayaçlarla aynı hap biçimi: .sayac sarmalı şart,
+         yoksa değer ve etiket satır içinde yan yana yapışıyor. */
+      kunye.appendChild(el('div', { sinif: 'sayac sayac--iri' },
+        el('span', { sinif: 'sayac__deger', metin: v[1] }),
         el('span', { sinif: 'sayac__ad', metin: v[0] })
       ));
     });
@@ -685,6 +856,14 @@ window.KT = window.KT || {};
     ikincil.appendChild(el('button', {
       sinif: 'dugme dugme--kucuk', metin: 'Boyut',
       onclick: function () { olcuDuzenle(kitap); }
+    }));
+    /* Grup: kitabın hangi kümede olduğunu gösterir ve oradan değiştirtir. */
+    var grup = KT.grup.grubunu(durum.gruplar, kitap.id);
+    ikincil.appendChild(el('button', {
+      sinif: 'dugme dugme--kucuk' + (grup ? '' : ' dugme--hayalet'),
+      metin: grup ? 'Grup: ' + KT.kisalt(grup.ad, 18) : 'Gruba ekle',
+      title: grup ? 'Bu kitap “' + grup.ad + '” grubunda' : 'Kitabı bir grupta topla',
+      onclick: function () { grubaAl(kitap, grup); }
     }));
     ikincil.appendChild(el('button', {
       sinif: 'dugme dugme--kucuk', html: KT.simge('kalem') + ' Adı / yazarı',
@@ -1004,6 +1183,96 @@ window.KT = window.KT || {};
    * içindeki sayfa sayısı aynı kalır. Sınırlar rafın düzeni bozulmasın
    * diye kitap3d'de tanımlı (KT.kitap3d.SINIR).
    */
+  /**
+   * Kitabı bir gruba alır ya da grubundan çıkarır.
+   * Var olan gruplar listelenir; yeni grup da buradan kurulabilir.
+   * Bir kitap tek gruba girer, bu yüzden seçim tekli.
+   */
+  function grubaAl(kitap, mevcutGrup) {
+    var gruplar = durum.gruplar || [];
+    var secim = mevcutGrup ? mevcutGrup.id : '';
+
+    var liste = el('div', { sinif: 'grup-sec' });
+    function satir(id, ad, renk, altYazi) {
+      var girdi = el('input', { type: 'radio', name: 'grupSecimi', value: id });
+      girdi.checked = (secim === id);
+      girdi.addEventListener('change', function () { secim = id; });
+      return el('label', { sinif: 'grup-sec__satir' },
+        girdi,
+        el('span', { sinif: 'grup-sec__im', stil: 'background:' + (renk || 'transparent') }),
+        el('span', { sinif: 'grup-sec__ad' },
+          el('strong', { metin: ad }),
+          altYazi ? el('small', { metin: altYazi }) : null
+        )
+      );
+    }
+
+    liste.appendChild(satir('', 'Gruba girmesin', 'transparent', 'Kitap rafta tek başına durur'));
+    gruplar.forEach(function (g) {
+      liste.appendChild(satir(g.id, g.ad, g.renk, (g.kitaplar || []).length + ' kitap'));
+    });
+
+    var govde = el('div', null,
+      liste,
+      el('div', { sinif: 'detay__dugmeler', stil: 'margin-top:18px' },
+        el('button', {
+          sinif: 'dugme dugme--hayalet', metin: 'Yeni grup kur…',
+          onclick: function () {
+            KT.kipKapat();
+            setTimeout(function () {
+              KT.grup.duzenle(null).then(function (degisti) { if (degisti) yenile(); });
+            }, 240);
+          }
+        }),
+        el('button', { sinif: 'dugme dugme--hayalet', metin: 'Vazgeç',
+          onclick: function () { secim = null; KT.kipKapat(); } }),
+        el('button', {
+          sinif: 'dugme dugme--birincil', metin: 'Kaydet',
+          onclick: function () { KT.kipKapat(); }
+        })
+      )
+    );
+
+    KT.kipAc({
+      ustlik: kitap.ad,
+      baslik: 'Kitabın grubu',
+      dar: true,
+      altlik: 'Bir kitap aynı anda tek grupta bulunur. Grubu değiştirmek kitabı silmez.',
+      govde: govde,
+      kapaninca: function () {
+        if (secim === null) return;                      /* vazgeçildi */
+        var eski = mevcutGrup ? mevcutGrup.id : '';
+        if (secim === eski) return;
+
+        KT.depo.gruptanCikar(kitap.id)
+          .then(function () {
+            if (!secim) return null;
+            var hedef = gruplar.filter(function (g) { return g.id === secim; })[0];
+            if (!hedef) return null;
+            hedef.kitaplar = (hedef.kitaplar || []).concat([kitap.id]);
+            return KT.depo.grupYaz(hedef);
+          })
+          .then(function () {
+            /* Boşalan grup rafta boş bir kare olarak asılı kalmasın. */
+            if (!eski) return null;
+            return KT.depo.grup(eski).then(function (g) {
+              if (g && !(g.kitaplar || []).length) return KT.depo.grupSil(eski);
+              return null;
+            });
+          })
+          .then(function () {
+            KT.bildir(secim ? 'Kitap gruba taşındı.' : 'Kitap gruptan çıkarıldı.');
+            return yenile();
+          })
+          .then(function () { detayGoster(kitap.id); })
+          .catch(function (h) {
+            console.error(h);
+            KT.bildir('Grup değiştirilemedi.', 'hata');
+          });
+      }
+    });
+  }
+
   function olcuDuzenle(kitap) {
     var S = KT.kitap3d.SINIR;
     var kalinlik = KT.kitap3d.kalinlikCarpani(kitap);
@@ -1169,6 +1438,11 @@ window.KT = window.KT || {};
       d.addEventListener('click', function () { siraSec(d.dataset.sira); });
       d.setAttribute('aria-pressed', String(d.dataset.sira === siraKipi()));
     });
+    var grupD = $('#btnGrup');
+    if (grupD) grupD.addEventListener('click', function () {
+      KT.grup.duzenle(null).then(function (degisti) { if (degisti) yenile(); });
+    });
+
     surukBaglantilari();
     var zamanlayici = null;
     window.addEventListener('resize', function () {

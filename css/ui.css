@@ -404,8 +404,8 @@ html.kip-acik .kitap-golge { animation-play-state: paused; }
   gap: 10px;
   padding: 15px 14px 15px 17px;
   border-radius: var(--r-m);
-  border: 1px solid rgba(var(--pirinc-rgb), .38);
-  background: var(--ustbar, #181A2E);
+  border: 1px solid rgba(237, 37, 78, .45);
+  background: #190037;
   box-shadow: var(--golge-yumusak);
   animation: duyuruBelir .42s var(--yay) .35s backwards;
 }
@@ -414,7 +414,7 @@ html.kip-acik .kitap-golge { animation-play-state: paused; }
   flex: 1 1 auto;
   font-size: 12.8px;
   line-height: 1.62;
-  color: var(--metin-soluk);
+  color: rgba(243, 236, 247, .74);
   word-break: break-word;
 }
 .duyuru__kapat {
@@ -425,11 +425,11 @@ html.kip-acik .kitap-golge { animation-play-state: paused; }
   border: 0;
   border-radius: 50%;
   background: transparent;
-  color: var(--metin-silik);
+  color: rgba(243, 236, 247, .5);
   cursor: pointer;
   transition: color var(--hiz-hizli), background var(--hiz-hizli);
 }
-.duyuru__kapat:hover { color: var(--metin); background: rgba(var(--krem-rgb), .12); }
+.duyuru__kapat:hover { color: #F3ECF7; background: rgba(243, 236, 247, .14); }
 .duyuru__kapat svg { width: 14px; height: 14px; }
 
 .duyuru--kapaniyor {

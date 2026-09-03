@@ -4,15 +4,18 @@
    ============================================================ */
 
 /* ---------- Gece Laciverti (varsayılan · Midnight Indigo) ---------- */
+/* Varsayılan tema. Kodu "gece" olarak KALDI: kullanıcıların
+   localStorage'ında bu kod yazılı, değiştirilse eski ayar tanınmaz ve
+   herkes rastgele bir temaya düşerdi. Değişen yalnız adı ve renkleri. */
 html[data-tema="gece"] {
-  --lacivert-950: #14162A; --lacivert-900: #1B1D33; --lacivert-850: #21243D;
-  --lacivert: #282B4A;     --lacivert-600: #363A61; --lacivert-500: #474C82;
-  --yuzey: #2F3459;        --yuzey-2: #343961;
-  --krem: #EEEBDA;         --krem-rgb: 238, 235, 218;
-  --pirinc: #C6A15B;       --pirinc-acik: #E3C68E;  --pirinc-rgb: 198, 161, 91;
-  --derin-rgb: 20, 22, 42; --orta-rgb: 71, 76, 130;
-  --golge-rgb: 8, 9, 20;   --ustbar-rgb: 24, 26, 46;
-  --kiremit: #B4654A;      --kiremit-rgb: 180, 101, 74;
+  --lacivert-950: #0C0020; --lacivert-900: #14002E; --lacivert-850: #1B003C;
+  --lacivert: #220049;     --lacivert-600: #33076B; --lacivert-500: #4A128F;
+  --yuzey: #2B0759;        --yuzey-2: #340C68;
+  --krem: #F3ECF7;         --krem-rgb: 243, 236, 247;
+  --pirinc: #ED254E;       --pirinc-acik: #FF5C7C;  --pirinc-rgb: 237, 37, 78;
+  --derin-rgb: 12, 0, 38;  --orta-rgb: 92, 40, 160;
+  --golge-rgb: 6, 0, 20;   --ustbar-rgb: 25, 0, 55;
+  --kiremit: #ED254E;      --kiremit-rgb: 237, 37, 78;
   color-scheme: dark;
 }
 
@@ -91,9 +94,10 @@ html[data-tema="kagit"] .raf-kitap__ad { background: #282B4A; color: #EEEBDA; }
 html[data-tema="kagit"] .dugme--pirinc { color: #FFF; }
 html[data-tema="kagit"] *::selection { background: var(--pirinc); color: #FFF; }
 html[data-tema="kagit"] .yazma__durum.kaydedildi { color: #2E7D32; }
-html[data-tema="kagit"] .raf__tahta {
-  background: linear-gradient(180deg, #8A7C5A 0%, #6E6244 42%, #4A4229 100%);
-}
+/* Aydınlık temada kitap kareleri biraz yumuşar: koyu zeminde doğal duran
+   doygunluk, kâğıt beyazının yanında gözü yoruyordu. */
+html[data-tema="kagit"] .dizi__hucre { filter: saturate(.88) brightness(.96); }
+html[data-tema="kagit"] .dizi__izgara { box-shadow: 0 24px 60px -28px rgba(40, 43, 74, .45); }
 
 /* ============================================================
    Okuma ışığı — sayfa kâğıdının rengi ve ortam

@@ -98,12 +98,14 @@ window.KT = window.KT || {};
   }
 
   /**
-   * 3B kitap öğesi üretir.
-   * @param {Object} kitap {id, ad, yazar, sayfaSayisi, renk, tur}
-   * @param {Object} ayar  {boy, en, kalinlikOlcek, kapakUrl, durgun, yaprakli, golge}
+   * Kitabın 3B kutusunun piksel ölçüleri.
+   * yap() bunu kullanır; raf yerleşimi de aynı sayılara ihtiyaç duyduğu için
+   * (yatık kitabın kapladığı yer, satırı bölme hesabı) dışarı açıldı — iki
+   * yerde ayrı hesaplanırsa kitaplar rafta kayar.
    */
-  function yap(kitap, ayar) {
+  function olcu(kitap, ayar) {
     ayar = ayar || {};
+    kitap = kitap || {};
     /* Kullanıcının boy ayarı, çağıranın verdiği boya çarpan olarak biner. */
     var boy = Math.round((ayar.boy || 260) * boyCarpani(kitap));
     /* Genişlik kitabın kendi en/boy oranından gelir: PDF eklenince ilk sayfanın
@@ -113,8 +115,19 @@ window.KT = window.KT || {};
     var derin = ayar.derinlik ||
       KT.kalinlik(kitap.sayfaSayisi, (ayar.kalinlikOlcek || 1) * kalinlikCarpani(kitap));
     /* çok kalın ciltler kapak genişliğini geçmesin — inandırıcı kalsın */
-    derin = Math.min(derin, Math.round(en * 0.62));
-    derin = Math.max(6, derin);
+    derin = Math.max(6, Math.min(derin, Math.round(en * 0.62)));
+    return { boy: boy, en: en, derin: derin, oran: oran };
+  }
+
+  /**
+   * 3B kitap öğesi üretir.
+   * @param {Object} kitap {id, ad, yazar, sayfaSayisi, renk, tur}
+   * @param {Object} ayar  {boy, en, kalinlikOlcek, kapakUrl, durgun, yaprakli, golge}
+   */
+  function yap(kitap, ayar) {
+    ayar = ayar || {};
+    var o = olcu(kitap, ayar);
+    var boy = o.boy, en = o.en, derin = o.derin;
     var renk = renkSec(kitap);
     var acik = KT.aciklik(renk) > 0.55;          /* açık kapakta sırt yazısı koyu olmalı */
 
@@ -260,8 +273,8 @@ window.KT = window.KT || {};
     }
 
     /* ---------- kendiliğinden ön yüze dönme ----------
-       Vitrin görünümünde kitap çevrildikten bir süre sonra yumuşakça
-       başlangıç açısına döner; raf bırakıldığı gibi kalmaz. ayar.geriDonus
+       Kitap çevrildikten bir süre sonra yumuşakça başlangıç açısına
+       döner; bırakıldığı açıda kalmaz. ayar.geriDonus
        milisaniye cinsinden verilmezse bu davranış hiç çalışmaz — mevcut
        ekranlar (kitap sahnesi, sihirbaz önizlemesi) etkilenmez. */
     var geriSaat = 0, geriCerceve = 0;
@@ -309,6 +322,7 @@ window.KT = window.KT || {};
 
   KT.kitap3d = {
     yap: yap,
+    olcu: olcu,
     ac: ac,
     dondur: dondur,
     RENKLER: RENKLER,
