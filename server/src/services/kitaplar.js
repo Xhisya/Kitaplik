@@ -129,7 +129,7 @@ async function idBul(kullaniciId, istemciId) {
 
 async function icerikGetir(kullaniciId, istemciId) {
   const { rows } = await sorgu(
-    `SELECT c.pages, c.formats, c.colors, c.images
+    `SELECT c.pages, c.formats, c.colors, c.images, c.stickers, c.boxes
        FROM book_contents c
        JOIN books b ON b.id = c.book_id
       WHERE b.user_id = $1 AND b.client_id = $2 AND b.deleted_at IS NULL`,
@@ -140,7 +140,9 @@ async function icerikGetir(kullaniciId, istemciId) {
     sayfalar: rows[0].pages || [],
     bicimler: rows[0].formats || [],
     renkler: rows[0].colors || [],
-    gorseller: rows[0].images || []
+    gorseller: rows[0].images || [],
+    stickerlar: rows[0].stickers || [],
+    kutular: rows[0].boxes || []
   };
 }
 
@@ -205,18 +207,21 @@ async function yaz(kullaniciId, govde, icerik) {
 
     if (icerik && typeof icerik === 'object') {
       await istemci.query(
-        `INSERT INTO book_contents (book_id, pages, formats, colors, images, updated_at)
-         VALUES ($1,$2,$3,$4,$5, now())
+        `INSERT INTO book_contents (book_id, pages, formats, colors, images, stickers, boxes, updated_at)
+         VALUES ($1,$2,$3,$4,$5,$6,$7, now())
          ON CONFLICT (book_id) DO UPDATE SET
             pages = EXCLUDED.pages, formats = EXCLUDED.formats,
             colors = EXCLUDED.colors, images = EXCLUDED.images,
+            stickers = EXCLUDED.stickers, boxes = EXCLUDED.boxes,
             updated_at = now()`,
         [
           kitap.id,
           JSON.stringify(dizi(icerik.sayfalar)),
           JSON.stringify(dizi(icerik.bicimler)),
           JSON.stringify(dizi(icerik.renkler)),
-          JSON.stringify(dizi(icerik.gorseller))
+          JSON.stringify(dizi(icerik.gorseller)),
+          JSON.stringify(dizi(icerik.stickerlar)),
+          JSON.stringify(dizi(icerik.kutular))
         ]
       );
     }

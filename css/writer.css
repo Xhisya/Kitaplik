@@ -727,3 +727,26 @@
 }
 .bicim-liste__oge svg { width: 16px; height: 16px; flex: 0 0 auto; }
 .bicim-liste__oge:hover { color: var(--metin); background: rgba(var(--krem-rgb), .08); }
+
+/* ============================================================
+   Odak modu (yazma)
+   ------------------------------------------------------------
+   Üst çubuk ve biçim paneli solar; kutuları yerinde durduğu için
+   imleç yukarı gidince geri gelir. Yalnız sayfa ve imleç kalır.
+   ============================================================ */
+.yazma.odak-modu .yazma__bar,
+.yazma.odak-modu .yazma__bicimKap,
+.yazma.odak-modu .yazma__alt {
+  opacity: 0;
+  transition: opacity var(--hiz) ease;
+}
+.yazma.odak-modu .yazma__bar:hover,
+.yazma.odak-modu .yazma__bicimKap:hover,
+.yazma.odak-modu .yazma__alt:hover,
+.yazma.odak-modu .yazma__bar:focus-within,
+.yazma.odak-modu .yazma__bicimKap:focus-within,
+.yazma.odak-modu .yazma__alt:focus-within { opacity: 1; }
+
+[data-motion="off"] .yazma.odak-modu .yazma__bar,
+[data-motion="off"] .yazma.odak-modu .yazma__bicimKap,
+[data-motion="off"] .yazma.odak-modu .yazma__alt { transition: none; }

@@ -581,3 +581,31 @@
   background: var(--kagit-renk) !important;
 }
 .okuma.kagit-ozel .sayfa__metin { color: var(--kagit-metin); }
+
+/* ============================================================
+   Odak modu (okuma)
+   ------------------------------------------------------------
+   Üst çubuk, alt şerit ve gezinme okları solar; kutuları yerinde
+   kaldığı için imleci o bölgeye götürünce yeniden belirir. Esc ile
+   ya da odak düğmesiyle çıkılır. Sayfa merkezde yalnız kalır.
+   ============================================================ */
+.okuma.odak-modu .okuma__bar,
+.okuma.odak-modu .okuma__alt {
+  opacity: 0;
+  transition: opacity var(--hiz) ease;
+}
+.okuma.odak-modu .okuma__bar:hover,
+.okuma.odak-modu .okuma__alt:hover,
+.okuma.odak-modu .okuma__bar:focus-within,
+.okuma.odak-modu .okuma__alt:focus-within { opacity: 1; }
+
+.okuma.odak-modu .okuma__ok {
+  opacity: 0;
+  transition: opacity var(--hiz) ease;
+}
+.okuma.odak-modu .okuma__sahne:hover .okuma__ok,
+.okuma.odak-modu .okuma__ok:focus-visible { opacity: .8; }
+
+[data-motion="off"] .okuma.odak-modu .okuma__bar,
+[data-motion="off"] .okuma.odak-modu .okuma__alt,
+[data-motion="off"] .okuma.odak-modu .okuma__ok { transition: none; }

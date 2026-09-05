@@ -41,6 +41,7 @@ window.KT = window.KT || {};
     /* çıkış kancaları */
     if (simdiki === 'okuma' && ekran !== 'okuma') KT.okuma.kapat();
     if (simdiki === 'yazma' && ekran !== 'yazma') KT.yazma.kapat();
+    if ((simdiki === 'okuma' || simdiki === 'yazma') && ekran !== simdiki) odakKapat();
 
     simdiki = ekran;
     if (id) sonKitap = id;
@@ -102,6 +103,22 @@ window.KT = window.KT || {};
     return KT.buyukTR(String(k.ad || k.eposta || '?').trim().charAt(0));
   }
 
+  /** Paylaşım rozetini (bekleyen gelen talep sayısı) tazeler. */
+  function paylasRozetiTazele(pd) {
+    var rozet = $('#paylasRozet');
+    if (!rozet) return;
+    var n = (pd && pd.gelenSayi) || 0;
+    rozet.textContent = n > 9 ? '9+' : String(n);
+    rozet.hidden = n <= 0;
+  }
+
+  /** Giriş varsa paylaşım yoklamasını başlatır, yoksa durdurup rozeti siler. */
+  function paylasimiSenkronla(d) {
+    if (!KT.paylasim) return;
+    if (d && d.kullanici && !d.oturumBitti) KT.paylasim.yoklamaBaslat();
+    else { KT.paylasim.yoklamaDurdur(); paylasRozetiTazele({ gelenSayi: 0 }); }
+  }
+
   /* ============================================================
      Erken erişim duyurusu
      ------------------------------------------------------------
@@ -137,6 +154,61 @@ window.KT = window.KT || {};
     document.body.appendChild(kutu);
   }
 
+  /* ============================================================
+     Odak modu — okuma/yazma ekranında dikkat dağıtıcıları gizler
+     ============================================================ */
+  function odakHedef(ad) { return ad === 'yazma' ? $('.yazma') : $('.okuma'); }
+
+  function odakDegistir(ad) {
+    var k = odakHedef(ad);
+    if (!k) return;
+    var acildi = k.classList.toggle('odak-modu');
+    document.documentElement.classList.toggle('odak-acik', acildi);
+    if (acildi) KT.bildir('Odak modu açık. Araçlar üstte gizlendi; imleci yukarı götürünce ya da Esc ile çıkarsın.', 'bilgi');
+  }
+
+  function odakKapat() {
+    KT.$$('.odak-modu').forEach(function (k) { k.classList.remove('odak-modu'); });
+    document.documentElement.classList.remove('odak-acik');
+  }
+
+  function odakKur() {
+    KT.$$('.odak-dugme').forEach(function (dm) {
+      dm.addEventListener('click', function () { odakDegistir(dm.dataset.odak); });
+    });
+    document.addEventListener('keydown', function (e) {
+      if (e.key === 'Escape' && document.documentElement.classList.contains('odak-acik')
+          && !document.documentElement.classList.contains('kip-acik')) {
+        odakKapat();
+      }
+    });
+  }
+
+  /* ---------- yazım denetimi (kırmızı alt çizgi) ----------
+     Tarayıcının kendi sözlüğünü kullanır (lang=tr); çevrimdışı çalışır,
+     ek veri indirmez. Tercih localStorage'da; varsayılan açık. */
+  var YAZIM_ANAHTAR = 'kitaplik.yazim';
+  function yazimAcikMi() {
+    try { return localStorage.getItem(YAZIM_ANAHTAR) !== 'kapali'; } catch (h) { return true; }
+  }
+  function yazimUygula(acik) {
+    var y = $('#yazac'); if (y) y.spellcheck = acik;
+    var dm = $('#yzYazim'); if (dm) dm.setAttribute('aria-pressed', String(acik));
+  }
+  function yazimKur() {
+    var acik = yazimAcikMi();
+    yazimUygula(acik);
+    var dm = $('#yzYazim');
+    if (!dm) return;
+    dm.addEventListener('click', function () {
+      acik = !acik;
+      try { localStorage.setItem(YAZIM_ANAHTAR, acik ? 'acik' : 'kapali'); } catch (h) {}
+      yazimUygula(acik);
+      KT.bildir(acik ? 'Yazım denetimi açık.' : 'Yazım denetimi kapalı.');
+      var y = $('#yazac'); if (y) { y.blur(); setTimeout(function () { y.focus(); }, 0); }
+    });
+  }
+
   /* ---------- açılış ---------- */
   function baslat() {
     KT.raf.baglantilar();
@@ -146,10 +218,19 @@ window.KT = window.KT || {};
     $('#btnYeni').addEventListener('click', function () { KT.ekle.baslat(); });
     $('#btnAyarlar').addEventListener('click', function () { KT.ayar.pencere(); });
     $('#btnHesap').addEventListener('click', function () { KT.hesap.pencere(); });
+    $('#btnPaylas').addEventListener('click', function () { KT.paylasim.pencere(); });
     /* Üst çubuktaki hesap düğmesi giriş durumunu gösterir. */
     KT.hesap.degisince(hesapDugmesiniTazele);
     hesapDugmesiniTazele(KT.hesap.durum());
+    /* Paylaşım rozeti: hesap girişiyle yoklama başlar, talep sayısı rozete düşer. */
+    KT.paylasim.degisince(paylasRozetiTazele);
+    KT.hesap.degisince(paylasimiSenkronla);
+    document.addEventListener('visibilitychange', function () {
+      if (!document.hidden && KT.hesap.durum().kullanici) KT.paylasim.tazele();
+    });
     KT.ayar.isikDugmeleriniTazele();
+    odakKur();
+    yazimKur();
     duyuruGoster();
     /* Hesap bağlıysa açılışta tarayıcının açık Google hesaplarıyla sessizce
        eşleşir; bağlı değilse hiçbir şey yüklemez. */

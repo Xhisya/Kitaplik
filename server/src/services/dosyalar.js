@@ -17,14 +17,20 @@ const kitaplar = require('./kitaplar');
 const config = require('../config');
 const { uygulamaHatasi } = require('../middleware/hatalar');
 
-const TURLER = new Set(['pdf', 'kapak', 'arkakapak', 'sirt', 'gorsel', 'eskiz']);
+const TURLER = new Set(['pdf', 'kapak', 'arkakapak', 'sirt', 'gorsel', 'eskiz', 'font']);
 
 const MIME_UZANTI = {
   'application/pdf': 'pdf',
   'image/jpeg': 'jpg',
   'image/png': 'png',
-  'image/webp': 'webp'
+  'image/webp': 'webp',
+  /* Yazı tipleri: paylaşımda kitabın kendi fontları da taşınır */
+  'font/woff2': 'woff2',
+  'font/woff': 'woff',
+  'font/ttf': 'ttf',
+  'font/otf': 'otf'
 };
+const FONT_MIMELER = new Set(['font/woff2', 'font/woff', 'font/ttf', 'font/otf']);
 
 /** Dosyanın gerçek türünü ilk baytlardaki imzadan anlar. */
 function imzadanMime(tampon) {
@@ -34,6 +40,13 @@ function imzadanMime(tampon) {
   if (tampon.slice(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]))) return 'image/png';
   if (tampon.slice(0, 4).toString('latin1') === 'RIFF' &&
       tampon.slice(8, 12).toString('latin1') === 'WEBP') return 'image/webp';
+  /* Yazı tipi imzaları */
+  var b4 = tampon.slice(0, 4).toString('latin1');
+  if (b4 === 'wOF2') return 'font/woff2';
+  if (b4 === 'wOFF') return 'font/woff';
+  if (b4 === 'OTTO') return 'font/otf';
+  if (b4 === 'true' || b4 === 'ttcf' ||
+      (tampon[0] === 0x00 && tampon[1] === 0x01 && tampon[2] === 0x00 && tampon[3] === 0x00)) return 'font/ttf';
   return null;
 }
 
@@ -56,6 +69,12 @@ async function yukle(kullaniciId, { istemciKitapId, tur, istemciRef, tampon }) {
   }
   if (tur === 'pdf' && mime !== 'application/pdf') {
     throw uygulamaHatasi(400, 'gecersiz_istek', 'Bu alan için PDF bekleniyor');
+  }
+  if (tur === 'font' && !FONT_MIMELER.has(mime)) {
+    throw uygulamaHatasi(400, 'gecersiz_istek', 'Bu alan için yazı tipi bekleniyor');
+  }
+  if (tur !== 'font' && FONT_MIMELER.has(mime)) {
+    throw uygulamaHatasi(400, 'gecersiz_istek', 'Yazı tipi yalnız font alanına yüklenir');
   }
 
   /* Kitap kimliği verildiyse gerçekten BU kullanıcının kitabı olmalı. */

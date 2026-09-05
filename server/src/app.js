@@ -25,6 +25,7 @@ const yolKunye = require('./routes/kunye');
 const yolKimlik = require('./routes/kimlik');
 const yolKitaplar = require('./routes/kitaplar');
 const yolDosyalar = require('./routes/dosyalar');
+const yolPaylasim = require('./routes/paylasim');
 
 const uygulama = express();
 
@@ -51,6 +52,7 @@ uygulama.use('/api', yolSaglik);
 uygulama.use('/api', yolKunye);
 uygulama.use('/api', yolKimlik);
 uygulama.use('/api', yolKitaplar);
+uygulama.use('/api', yolPaylasim);
 uygulama.use('/api', yolDosyalar);
 
 /* Multer'ın kendi hatalarını bizim biçimimize çevir. */

@@ -639,6 +639,11 @@ window.KT = window.KT || {};
        bölüm hiç çizilmez. */
     if (durum.kullanici) govde.appendChild(googleBolumu());
 
+    /* --- engellenen kullanıcılar (giriş varsa) --- */
+    if (durum.kullanici && KT.paylasim && KT.paylasim.engellenenlerBolumu) {
+      govde.appendChild(KT.paylasim.engellenenlerBolumu());
+    }
+
     /* --- dosyaya yedek (hesapsız) --- */
     var dosyaD = el('button', {
       sinif: 'dugme dugme--kucuk', html: KT.simge('kaydet') + ' Dosyaya yedekle',
@@ -811,7 +816,17 @@ window.KT = window.KT || {};
         bas,
         el('div', { sinif: 'hesap-profil__yazi' },
           el('div', { sinif: 'hesap-profil__ad', metin: durum.kullanici.ad || 'Kitapsever' }),
-          el('div', { sinif: 'hesap-profil__eposta', metin: durum.kullanici.eposta || '' })
+          el('div', { sinif: 'hesap-profil__eposta', metin: durum.kullanici.eposta || '' }),
+          durum.kullanici.kitaplikId ? el('div', { sinif: 'hesap-profil__id' },
+            el('span', { metin: 'Kitaplık ID' }),
+            el('strong', { metin: durum.kullanici.kitaplikId }),
+            el('button', {
+              sinif: 'hesap-id-kopya', type: 'button',
+              title: 'Kitaplık ID\'ini kopyala', 'aria-label': 'Kitaplık ID kopyala',
+              html: KT.simge('kopya'),
+              onclick: function () { kimlikKopyala(durum.kullanici.kitaplikId); }
+            })
+          ) : null
         ),
         el('button', {
           sinif: 'dugme dugme--kucuk dugme--hayalet', metin: 'Çıkış',
@@ -847,6 +862,15 @@ window.KT = window.KT || {};
       bekle.remove();
       kutu.appendChild(el('div', { sinif: 'hesap-uyari' }, el('span', { metin: sunucuUyarisi(h) })));
     });
+  }
+
+  function kimlikKopyala(id) {
+    try {
+      navigator.clipboard.writeText(String(id));
+      KT.bildir('Kitaplık ID kopyalandı.');
+    } catch (h) {
+      KT.bildir('Kitaplık ID: ' + id, 'bilgi');
+    }
   }
 
   function basHarf() {

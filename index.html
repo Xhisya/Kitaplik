@@ -65,6 +65,10 @@
     <symbol id="i-geri" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M20 12H4m0 0 6-6m-6 6 6 6"/></symbol>
     <symbol id="i-sayfaekle" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h6"/><path d="M14 3l5 5v3"/><path d="M18 14v6m-3-3h6"/></symbol>
     <symbol id="i-buyut" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M9 4H4v5M15 4h5v5M9 20H4v-5M15 20h5v-5"/></symbol>
+    <symbol id="i-paylas" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="6" cy="12" r="2.6"/><circle cx="17.5" cy="6" r="2.6"/><circle cx="17.5" cy="18" r="2.6"/><path d="M8.3 10.8 15.2 7.2M8.3 13.2l6.9 3.6"/></symbol>
+    <symbol id="i-nokta" viewBox="0 0 24 24" fill="currentColor"><circle cx="12" cy="5.5" r="1.7"/><circle cx="12" cy="12" r="1.7"/><circle cx="12" cy="18.5" r="1.7"/></symbol>
+    <symbol id="i-kopya" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/></symbol>
+    <symbol id="i-odak" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8V6a2 2 0 0 1 2-2h2M16 4h2a2 2 0 0 1 2 2v2M20 16v2a2 2 0 0 1-2 2h-2M8 20H6a2 2 0 0 1-2-2v-2"/><circle cx="12" cy="12" r="3"/></symbol>
   </defs>
 </svg>
 
@@ -89,6 +93,11 @@
     <svg aria-hidden="true"><use href="#i-ara"/></svg>
     <input type="search" id="araKutusu" placeholder="Kitaplığında ara…" aria-label="Kitaplarda ara" autocomplete="off">
   </label>
+
+  <button class="ikon-dugme ikon-dugme--rozetli" id="btnPaylas" title="Kitabını paylaş" aria-label="Kitabını paylaş">
+    <svg aria-hidden="true"><use href="#i-paylas"/></svg>
+    <span class="rozet" id="paylasRozet" hidden></span>
+  </button>
 
   <button class="ikon-dugme" id="btnHesap" title="Hesap" aria-label="Hesap">
     <svg aria-hidden="true"><use href="#i-kisi"/></svg>
@@ -182,6 +191,9 @@
           <button class="ikon-dugme" id="btnTekSayfa" title="Tek / çift sayfa" aria-label="Tek veya çift sayfa görünümü">
             <svg aria-hidden="true"><use href="#i-kitap"/></svg>
           </button>
+          <button class="ikon-dugme odak-dugme" data-odak="okuma" title="Odak modu" aria-label="Odak modu">
+            <svg aria-hidden="true"><use href="#i-odak"/></svg>
+          </button>
           <button class="ikon-dugme" id="btnTamEkran" title="Tam ekran" aria-label="Tam ekran">
             <svg aria-hidden="true"><use href="#i-buyut"/></svg>
           </button>
@@ -239,6 +251,12 @@
           <button class="ikon-dugme" data-isik-dugme title="Okuma ışığı" aria-label="Okuma ışığı">
             <svg aria-hidden="true"><use href="#i-lamba"/></svg>
           </button>
+          <button class="ikon-dugme" id="yzYazim" title="Yazım denetimi (kırmızı alt çizgi)" aria-label="Yazım denetimi" aria-pressed="true">
+            <svg aria-hidden="true"><use href="#i-onay"/></svg>
+          </button>
+          <button class="ikon-dugme odak-dugme" data-odak="yazma" title="Odak modu" aria-label="Odak modu">
+            <svg aria-hidden="true"><use href="#i-odak"/></svg>
+          </button>
         </div>
         <span class="yazma__durum" id="yazmaDurum">Hazır</span>
       </header>
@@ -254,7 +272,7 @@
         <div class="acik-kitap yazi-kitap" id="yaziKitap">
           <div class="sayfa ak__sol" id="yazmaSol"><div class="sayfa__ic"></div><div class="sayfa__no"></div></div>
           <div class="sayfa ak__sag sayfa--yazilir">
-            <textarea class="sayfa__yazac" id="yazac" placeholder="İlk cümlen…" spellcheck="false"></textarea>
+            <textarea class="sayfa__yazac" id="yazac" placeholder="İlk cümlen…" spellcheck="true" lang="tr"></textarea>
             <div class="sayfa__doluluk" id="doluluk"><i></i></div>
             <div class="sayfa__no" id="yazmaSagNo"></div>
           </div>
@@ -297,6 +315,7 @@
 <script src="js/pdfyaz.js"></script>
 <script src="js/ogren.js"></script>
 <script src="js/hesap.js"></script>
+<script src="js/paylasim.js"></script>
 <script src="js/pdfyukle.js"></script>
 <script src="js/inceleme.js"></script>
 <script src="js/kunye.js"></script>

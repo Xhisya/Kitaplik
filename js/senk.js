@@ -71,7 +71,9 @@ window.KT = window.KT || {};
             sayfalar: icerik.sayfalar || [],
             bicimler: icerik.bicimler || [],
             renkler: icerik.renkler || [],
-            gorseller: icerik.gorseller || []
+            gorseller: icerik.gorseller || [],
+            stickerlar: icerik.stickerlar || [],
+            kutular: icerik.kutular || []
           }
         };
         return KT.api.yaz('/api/books/' + encodeURIComponent(id), govde);
@@ -107,6 +109,14 @@ window.KT = window.KT || {};
       if (d && d.kapak) isler.push({ tur: 'kapak', blob: d.kapak, ref: null });
       if (d && d.arkaKapak) isler.push({ tur: 'arkakapak', blob: d.arkaKapak, ref: null });
       if (d && d.sirt) isler.push({ tur: 'sirt', blob: d.sirt, ref: null });
+      /* Kullanıcının yüklediği yazı tipleri: sıra biçim kayıtlarındaki font
+         diziniyle eşleştiği için ref = dizin. Böylece başka cihazda ve
+         paylaşımda kitabın kendi fontlarıyla açılır. */
+      if (d && Array.isArray(d.fontlar)) {
+        d.fontlar.forEach(function (f, i) {
+          if (f && f.veri) isler.push({ tur: 'font', blob: f.veri, ref: 'f' + i, ad: f.ad });
+        });
+      }
 
       return KT.depo.kitapGorselleri(kitap.id).then(function (gorseller) {
         gorseller.forEach(function (g) {
@@ -207,7 +217,8 @@ window.KT = window.KT || {};
         return KT.depo.kaydet(kitap).then(function () {
           if (!i || !i.sayfalar) return null;
           return KT.depo.metinYaz(u.id, i.sayfalar, {
-            bicimler: i.bicimler, gorseller: i.gorseller, renkler: i.renkler
+            bicimler: i.bicimler, gorseller: i.gorseller, renkler: i.renkler,
+            stickerlar: i.stickerlar, kutular: i.kutular
           });
         });
       })
@@ -215,34 +226,70 @@ window.KT = window.KT || {};
       .then(function () { return kitap; });
   }
 
+  /* İnen bir dosyayı türüne göre yerel depoya yerleştirir. Görseller ve
+     fontlar tek tek gelmeyip kovalarda toplanır (bir görselin ham+eskiz'i,
+     fontların hepsi bir dizi); indirme bitince finalize() yazar. Böylece
+     hem normal eşitleme hem paylaşım aynı mantığı kullanır. */
+  function dosyaYerlestir(kitapId, tur, ref, blob, kova) {
+    if (tur === 'pdf') return KT.depo.dosyaYaz(kitapId, { pdf: blob });
+    if (tur === 'kapak') return KT.depo.dosyaYaz(kitapId, { kapak: blob });
+    if (tur === 'arkakapak') return KT.depo.dosyaYaz(kitapId, { arkaKapak: blob });
+    if (tur === 'sirt') return KT.depo.dosyaYaz(kitapId, { sirt: blob });
+    if (tur === 'font') {
+      /* ref = 'f' + dizin: fontlar dizideki yerine oturmalı ki biçim
+         kayıtlarındaki font dizini doğru fonta işaret etsin. */
+      var i = parseInt(String(ref || '').replace(/^f/, ''), 10);
+      if (isFinite(i)) kova.fontlar[i] = { ad: 'font-' + i, veri: blob };
+      return null;
+    }
+    if (ref) {
+      var g = kova.gorsel[ref] || (kova.gorsel[ref] = { id: ref, kitapId: kitapId });
+      g[tur === 'eskiz' ? 'eskiz' : 'ham'] = blob;
+    }
+    return null;
+  }
+
+  function dosyalariFinalize(kitapId, kova) {
+    var isler = Object.keys(kova.gorsel).map(function (a) {
+      return KT.depo.gorselYaz(kova.gorsel[a]);
+    });
+    var fontlar = kova.fontlar.filter(Boolean);
+    if (fontlar.length) isler.push(KT.depo.dosyaYaz(kitapId, { fontlar: fontlar }));
+    return Promise.all(isler);
+  }
+
   function dosyalariIndir(kitapId) {
     return KT.api.al('/api/books/' + encodeURIComponent(kitapId) + '/dosyalar')
       .catch(function () { return { dosyalar: [] }; })
       .then(function (y) {
         var liste = (y && y.dosyalar) || [];
-        var gorselKovasi = {};
-
+        var kova = { gorsel: {}, fontlar: [] };
         return liste.reduce(function (zincir, d) {
           return zincir.then(function () {
-            return KT.api.al('/api/files/' + d.id, { ham: true }).then(function (blob) {
-              if (d.tur === 'pdf') return KT.depo.dosyaYaz(kitapId, { pdf: blob });
-              if (d.tur === 'kapak') return KT.depo.dosyaYaz(kitapId, { kapak: blob });
-              if (d.tur === 'arkakapak') return KT.depo.dosyaYaz(kitapId, { arkaKapak: blob });
-              if (d.tur === 'sirt') return KT.depo.dosyaYaz(kitapId, { sirt: blob });
-              if (d.ref) {
-                var g = gorselKovasi[d.ref] || (gorselKovasi[d.ref] = { id: d.ref, kitapId: kitapId });
-                g[d.tur === 'eskiz' ? 'eskiz' : 'ham'] = blob;
-              }
-              return null;
-            }).catch(function (h) {
-              console.warn('[senk] dosya inmedi:', d.id, h && h.mesaj || h);
-            });
+            return KT.api.al('/api/files/' + d.id, { ham: true })
+              .then(function (blob) { return dosyaYerlestir(kitapId, d.tur, d.ref, blob, kova); })
+              .catch(function (h) { console.warn('[senk] dosya inmedi:', d.id, h && h.mesaj || h); });
           });
-        }, Promise.resolve()).then(function () {
-          return Promise.all(Object.keys(gorselKovasi).map(function (a) {
-            return KT.depo.gorselYaz(gorselKovasi[a]);
-          }));
-        });
+        }, Promise.resolve()).then(function () { return dosyalariFinalize(kitapId, kova); });
+      });
+  }
+
+  /* Paylaşımla gelen kitabın ikili dosyalarını, paylaşım kapılı uçtan indirir
+     (alıcı gönderenin dosyalarına yalnız bu onaylı paylaşım üzerinden erişir). */
+  function paylasimDosyalariIndir(shareId, kitapId) {
+    var taban = '/api/paylasim/' + encodeURIComponent(shareId);
+    return KT.api.al(taban + '/dosyalar')
+      .catch(function () { return { dosyalar: [] }; })
+      .then(function (y) {
+        var liste = (y && y.dosyalar) || [];
+        var kova = { gorsel: {}, fontlar: [] };
+        return liste.reduce(function (zincir, d) {
+          return zincir.then(function () {
+            return KT.api.al(taban + '/dosya/' + encodeURIComponent(d.id), { ham: true })
+              .then(function (blob) { return dosyaYerlestir(kitapId, d.tur, d.ref, blob, kova); })
+              .catch(function (h) { console.warn('[paylasim] dosya inmedi:', d.id, h && h.mesaj || h); });
+          });
+        }, Promise.resolve()).then(function () { return dosyalariFinalize(kitapId, kova); });
       });
   }
 
@@ -338,6 +385,7 @@ window.KT = window.KT || {};
     degisti: degisti,
     silindi: silindi,
     siraGonder: siraGonder,
+    paylasimDosyalariIndir: paylasimDosyalariIndir,
     kuyrugaBak: kuyrugaBak,
     bekleyenler: bekleyenler
   };

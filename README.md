@@ -278,6 +278,7 @@ Kitaplik/
 │  ├─ store.js             IndexedDB: kitaplar / dosyalar / metinler / görseller / gruplar
 │  ├─ pdfyukle.js          pdf.js sarmalayıcı (künye, sayfa çizimi, kapak üretimi)
 │  ├─ grup.js              kitap grupları: küme kurma, düzenleme, dağıtma
+│  ├─ paylasim.js          kitap paylaşımı: Kitaplık ID, gönder, onayla, engelle
 │  ├─ book3d.js            3B kitap kurucusu + döndürme denetimi
 │  ├─ shelf.js             raf + kitap sahnesi
 │  ├─ ekle.js              "Kitap Ekle" / "Kitap Yaz" sihirbazları
@@ -294,7 +295,7 @@ Kitaplik/
    ├─ src/index.js         açılış denetimleri ve dinleme
    ├─ src/auth/            Google jetonu doğrulama · oturum yönetimi
    ├─ src/middleware/      hata · kimlik · güvenlik · hız sınırı
-   ├─ src/services/        kullanıcılar · kitaplar · dosyalar · depo sürücüleri
+   ├─ src/services/        kullanıcılar · kitaplar · paylaşım · dosyalar · depo sürücüleri
    ├─ src/routes/          /api uçları
    └─ src/db/              havuz, göçler, göç çalıştırıcı
 ```
@@ -905,6 +906,79 @@ Bağlantı kaldırıldığında kitaplar, okuma ilerlemeleri, ayarlar ve kullan�
 olduğu gibi kalır — Google yalnız bir giriş yöntemidir, kitapların sahibi değil.
 
 ---
+
+## Kitap paylaşımı ve Kitaplık ID
+
+Google ile giriş yapan her kullanıcıya **8 haneli, benzersiz bir Kitaplık ID**
+verilir (`users.public_id`, migration 005). Bu numara paylaşımın tek adresidir;
+e-posta ya da iç kimlik kimseye gösterilmez. Kendi ID'ni **Hesap (Hesabım)
+penceresinde** profil kartının altında bir **kopyala tuşuyla**, ayrıca paylaşım
+penceresinin başında görürsün.
+
+Üst çubuktaki **paylaş düğmesi** (bildirim rozetli) paylaşım penceresini açar. İki
+sekme vardır:
+
+**Kitap gönder** — alıcının Kitaplık ID'sini yaz, kitabı seç, istersen bir not
+bırak ve gönder. İki kip:
+
+| | Kopya | Ortak kullanım |
+|---|---|---|
+| Ne gider | Gönderildiği andaki **donmuş kopya** | Kitap iki hesapta **ortak** kullanılır |
+| Değişiklik | Karşı tarafın değişikliği seni etkilemez | Her kaydetmede değişiklik **iki hesaba da** yansır ve saklanır |
+
+Ortak kullanımda değişiklik yansıması sunucuda yapılır (`paylasim.ortakYansit`):
+kitap kaydedildiğinde içeriği bağlı öteki kitaba kopyalanır; öteki hesap sonraki
+çekişte indirir. Yansıma çift yönlüdür ve yalnız içerik + gösterim künyesini taşır —
+okuma ilerlemesi ve elle sıra her kullanıcıya özeldir.
+
+**Gönderme talepleri** — *Gelen* ve *Gönderdiklerim* alt sekmeleri. Gelen bir talepte
+gönderenin Kitaplık ID'si, bıraktığı not, kitap ve kip görünür; seçenekler
+**Onayla** / **Reddet**'tir. Onaylanınca kitap yeni bir yerel kitap olarak eklenir
+(gönderenin kimliği değil, kendi yeni kimliğin kullanılır). **Üç nokta** menüsünden
+göndereni **engelleyebilirsin**.
+
+Biri sana talep gönderdiğinde paylaş düğmesinin üstünde bir **rozet** belirir ve bir
+bildirim düşer (45 sn'de bir ve sekmeye dönünce yoklanır).
+
+### Engelleme
+
+Bir kullanıcıyı engellersen sana bir daha kitap gönderemez; bekleyen talepleri de
+düşer. Engel denetimi **sunucuda** yapılır (`user_blocks`): engellenen kişi talep
+oluşturmayı denese bile `engellendin` hatası alır. Engellediklerini **Hesap**
+penceresinden görür, oradan **engeli kaldırırsın**.
+
+### Güvenlik
+
+Bütün paylaşım/engelleme kararları sunucuda, oturumdan gelen kimlikle verilir;
+istemciden gelen kullanıcı kimliğine güvenilmez. Hedef yalnız Kitaplık ID ile
+bulunur (`kullanicilar.publicIdIleBul`). Ortak kullanımda yansıma yalnız gerçekten
+o kullanıcıya ait kitaplar arasında olur (kitap kimlikleri her zaman oturumun
+kullanıcı kimliğiyle çözülür). Servis mantığı `arac/paylasim-servisi.js` ile Postgres olmadan sınanır
+(`node arac/paylasim-servisi.js`, 29 denetim — paylaşım dosyalarının kapı denetimi dahil).
+
+> **Kitap her şeyiyle aktarılır:** metin, biçim, renkler, sticker'lar ve metin
+> kutuları içerikle birlikte gider; sayfa görselleri, kapaklar, PDF ikilisi ve
+> kullanıcının yüklediği yazı tipleri ise ikili dosya kanalıyla taşınır. Alıcı bu
+> dosyaları yalnız **onayladığı paylaşım** üzerinden, paylaşım kapılı uçtan indirir
+> (`GET /api/paylasim/:id/dosya/:fileId`); başkasının dosyasına erişemez. Onaylayınca
+> dosyalar alıcının kendi kopyası olur.
+>
+> Sticker'lar ve metin kutuları bu sürümle **book_contents**'e de eklendi (migration
+> 006), böylece artık yalnız paylaşımda değil, cihazlar arası eşitlemede de taşınır.
+
+## Yazım denetimi ve odak modu
+
+**Yazım denetimi** — kitap yazarken yanlış yazılan kelimeler **kırmızı alt çizgi**
+ile gösterilir. Bu, tarayıcının kendi sözlüğünü kullanan yerel bir denetimdir
+(`#yazac` üzerinde `spellcheck` + `lang="tr"`); ek veri indirmez, çevrimdışı çalışır,
+kırmızı çizginin görünmesi kullanıcının tarayıcısında Türkçe sözlüğün kurulu
+olmasına bağlıdır. Yazma çubuğundaki onay simgeli düğmeyle açılıp kapatılır; tercih
+`localStorage`'da tutulur, varsayılan açık.
+
+**Odak modu** — okuma ve yazma çubuklarındaki hedef simgeli düğme (ya da `Esc`)
+dikkat dağıtıcı unsurları gizler: üst çubuk, biçim paneli, alt şerit ve gezinme
+okları solar; kutuları yerinde durduğu için imleci o bölgeye götürünce yeniden
+belirirler. Sayfa merkezde yalnız kalır.
 
 ### Kurulum
 

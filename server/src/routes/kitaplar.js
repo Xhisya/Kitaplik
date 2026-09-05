@@ -17,6 +17,7 @@
 const express = require('express');
 const kitaplar = require('../services/kitaplar');
 const dosyalar = require('../services/dosyalar');
+const paylasim = require('../services/paylasim');
 const { gerekliGiris } = require('../middleware/kimlik');
 const { uygulamaHatasi } = require('../middleware/hatalar');
 
@@ -76,6 +77,14 @@ async function yaz(istek, yanit, sonraki) {
     const kitap = govde.kitap || govde;
     if (istek.params.id) kitap.id = kimlikAl(istek);
     const sonuc = await kitaplar.yaz(istek.kullanici.id, kitap, govde.icerik);
+    /* Bu kitap bir ORTAK paylaşımın tarafıysa, içeriği bağlı öteki kitaba
+       yansıtılır (öteki hesap sonraki çekişte indirir). Paylaşım yoksa
+       sorgu boş döner, kullanıcı fark etmez. Yansıtma hatası kaydı bozmasın. */
+    if (sonuc && sonuc.sunucuId && govde.icerik) {
+      paylasim.ortakYansit(sonuc.sunucuId).catch(function (h) {
+        console.warn('[paylasim] ortak yansıtma:', h && h.message);
+      });
+    }
     yanit.json({ kitap: sonuc });
   } catch (h) { sonraki(h); }
 }

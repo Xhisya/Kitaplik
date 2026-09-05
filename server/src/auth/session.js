@@ -56,7 +56,7 @@ async function coz(jeton) {
   if (!jeton || typeof jeton !== 'string') return null;
   const { rows } = await sorgu(
     `SELECT s.id, s.user_id, s.csrf_token, s.expires_at,
-            u.email, u.name, u.picture_url
+            u.email, u.name, u.picture_url, u.public_id
        FROM sessions s
        JOIN users u ON u.id = s.user_id
       WHERE s.id = $1`,
@@ -81,7 +81,8 @@ async function coz(jeton) {
       id: o.user_id,
       eposta: o.email,
       ad: o.name,
-      resim: o.picture_url
+      resim: o.picture_url,
+      kitaplikId: o.public_id
     }
   };
 }

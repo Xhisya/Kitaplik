@@ -223,6 +223,17 @@ async function kimlikCoz(kullaniciId, sub, saglayici = SAGLAYICI_GOOGLE) {
   });
 }
 
+/** Kitaplık ID (8 haneli public_id) ile kullanıcıyı bulur. Yalnız paylaşım
+    için gereken en az bilgi döner; e-posta/sub sızmaz. */
+async function publicIdIleBul(publicId) {
+  const kimlik = String(publicId || '').trim();
+  if (!/^[0-9]{8}$/.test(kimlik)) return null;
+  const { rows } = await sorgu(
+    'SELECT id, name, public_id FROM users WHERE public_id = $1', [kimlik]
+  );
+  return rows[0] ? { id: rows[0].id, ad: rows[0].name, kitaplikId: rows[0].public_id } : null;
+}
+
 async function getir(kullaniciId) {
   const { rows } = await sorgu('SELECT * FROM users WHERE id = $1', [kullaniciId]);
   return rows[0] ? bicimle(rows[0]) : null;
@@ -235,6 +246,7 @@ function bicimle(satir) {
     eposta: satir.email,
     ad: satir.name,
     resim: satir.picture_url,
+    kitaplikId: satir.public_id,
     olusturma: satir.created_at,
     sonGiris: satir.last_login_at
   };
@@ -242,5 +254,5 @@ function bicimle(satir) {
 
 module.exports = {
   bulVeyaOlustur, getir, bicimle, SAGLAYICI_GOOGLE,
-  kimlikler, kimlikSahibi, kimlikBagla, kimlikCoz
+  kimlikler, kimlikSahibi, kimlikBagla, kimlikCoz, publicIdIleBul
 };
