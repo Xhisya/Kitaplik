@@ -630,3 +630,6 @@ html.kip-acik .kitap-golge { animation-play-state: paused; }
   border: 1px solid var(--cizgi); background: rgba(var(--krem-rgb), .03);
 }
 .engel-oge__ad { font-size: 13.5px; font-variant-numeric: tabular-nums; }
+
+.hesap-profil__id--bekliyor { border-style: dashed; opacity: .8; }
+.hesap-profil__id em { font-style: italic; color: var(--metin-silik); font-size: 12px; }

@@ -817,16 +817,7 @@ window.KT = window.KT || {};
         el('div', { sinif: 'hesap-profil__yazi' },
           el('div', { sinif: 'hesap-profil__ad', metin: durum.kullanici.ad || 'Kitapsever' }),
           el('div', { sinif: 'hesap-profil__eposta', metin: durum.kullanici.eposta || '' }),
-          durum.kullanici.kitaplikId ? el('div', { sinif: 'hesap-profil__id' },
-            el('span', { metin: 'Kitaplık ID' }),
-            el('strong', { metin: durum.kullanici.kitaplikId }),
-            el('button', {
-              sinif: 'hesap-id-kopya', type: 'button',
-              title: 'Kitaplık ID\'ini kopyala', 'aria-label': 'Kitaplık ID kopyala',
-              html: KT.simge('kopya'),
-              onclick: function () { kimlikKopyala(durum.kullanici.kitaplikId); }
-            })
-          ) : null
+          kimlikSatiri(kutu)
         ),
         el('button', {
           sinif: 'dugme dugme--kucuk dugme--hayalet', metin: 'Çıkış',
@@ -862,6 +853,48 @@ window.KT = window.KT || {};
       bekle.remove();
       kutu.appendChild(el('div', { sinif: 'hesap-uyari' }, el('span', { metin: sunucuUyarisi(h) })));
     });
+  }
+
+  /* Kitaplık ID satırı. Girişliyken HER ZAMAN gösterilir: ID varsa hap +
+     kopyala; henüz gelmediyse (eski önbellek ya da sunucu güncel değil) bir
+     kez /api/me ile tazelenir, gelmezse ne durumda olduğu yazılır — kullanıcı
+     boş bir yerle karşılaşmasın. */
+  function kimlikSatiri(kutu) {
+    var id = durum.kullanici && durum.kullanici.kitaplikId;
+    if (id) {
+      return el('div', { sinif: 'hesap-profil__id' },
+        el('span', { metin: 'Kitaplık ID' }),
+        el('strong', { metin: id }),
+        el('button', {
+          sinif: 'hesap-id-kopya', type: 'button',
+          title: 'Kitaplık ID\'ini kopyala', 'aria-label': 'Kitaplık ID kopyala',
+          html: KT.simge('kopya'),
+          onclick: function () { kimlikKopyala(id); }
+        })
+      );
+    }
+    kimlikTazele(kutu);
+    return el('div', { sinif: 'hesap-profil__id hesap-profil__id--bekliyor' },
+      el('span', { metin: 'Kitaplık ID' }),
+      el('em', { metin: durum.oturumBitti ? 'yeniden giriş gerek' : 'alınıyor…' })
+    );
+  }
+
+  /* ID profil özetinde yoksa sunucudan çeker (giriş, ID'yi getiren sürümden
+     önce yapıldıysa özet ID içermez). Tek denemede gelmezse sessizce bırakılır;
+     sunucu güncel değilse zaten hiç gelmez. */
+  var kimlikDeneniyor = false;
+  function kimlikTazele(kutu) {
+    if (kimlikDeneniyor || !durum.kullanici || durum.kullanici.kitaplikId || durum.oturumBitti) return;
+    kimlikDeneniyor = true;
+    KT.api.al('/api/me').then(function (v) {
+      kimlikDeneniyor = false;
+      if (v && v.kullanici && v.kullanici.kitaplikId) {
+        durum.kullanici = v.kullanici;
+        yaz(); duyur();
+        if (kutu && kutu.isConnected) kutuCiz(kutu);
+      }
+    }).catch(function () { kimlikDeneniyor = false; });
   }
 
   function kimlikKopyala(id) {

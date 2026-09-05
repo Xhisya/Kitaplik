@@ -32,6 +32,20 @@ async function baslat() {
     process.exit(1);
   }
 
+  /* 2b) Son göçlerin sütunları var mı? Bunlar oturum çözme, Kitaplık ID ve
+     paylaşım yollarında kullanılıyor; eksikse sunucu yarım çalışır (oturumlar
+     çöker, ID gelmez). Açılışta net bir uyarıyla durdurulur. */
+  try {
+    await sorgu('SELECT public_id FROM users LIMIT 1');
+    await sorgu('SELECT stickers, boxes FROM book_contents LIMIT 1');
+    await sorgu('SELECT 1 FROM book_shares LIMIT 1');
+  } catch (h) {
+    console.error('\n[db] Yeni göçler uygulanmamış (Kitaplık ID / paylaşım / sticker).');
+    console.error('     Güncel kodu çalıştırmadan önce göçleri yenileyin:\n');
+    console.error('     cd server && npm run migrate\n');
+    process.exit(1);
+  }
+
   /* 3) Dosya deposu */
   try {
     await depo.hazirla();
